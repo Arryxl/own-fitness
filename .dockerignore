@@ -1,0 +1,15 @@
+.git
+.next
+.vercel
+.tools
+.env*
+_private
+node_modules
+reports
+research_notes
+test-results
+playwright-report
+service-account*.json
+*-service-account.json
+*.log
+*.tsbuildinfo

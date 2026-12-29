@@ -101,6 +101,16 @@ En producción: **https://ironlog-lime.vercel.app**. El proyecto `ironlog` de Ve
 5. `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN` = `ironlog-lime.vercel.app`: el login de Google ocurre en el propio dominio (necesario en Safari/iPhone, que bloquea el almacenamiento de terceros). `next.config.ts` reenvía `/__/auth/*` y `/__/firebase/*` a Firebase, y el cliente OAuth web de Google Cloud tiene el origen `https://ironlog-lime.vercel.app` y la URI `https://ironlog-lime.vercel.app/__/auth/handler`. Si cambias de dominio, repite esos tres pasos.
 6. Pendiente: personalizar en español las plantillas de correo de Firebase (verificación y contraseña).
 
+### VPS (Docker + Caddy)
+La app también corre en un VPS propio: **https://srv2318403.hstgr.cloud**. Firebase (login y Firestore) sigue siendo el mismo para los dos despliegues.
+
+- `Dockerfile` compila Next.js en modo `standalone`; `deploy/compose.yml` levanta la app y Caddy, que obtiene y renueva el certificado HTTPS.
+- Las variables viven solo en el servidor, en `/opt/ironlog/.env` (las de `.env.example` más `DOMAIN`). Las `NEXT_PUBLIC_*` se incrustan al compilar: si cambian, hay que volver a desplegar.
+- El código está en `/opt/ironlog/app`. **Cada push a `main` se despliega solo**: `ironlog-deploy.timer` revisa el repo cada 2 minutos (registro: `journalctl -u ironlog-deploy`). Cada commit se intenta una vez; para repetirlo, `deploy/deploy.sh`. Si la compilación falla, la versión en marcha no se toca. La imagen anterior queda como `ironlog-app:previous`.
+- Copia de Firestore (manual, contiene datos personales): `docker exec -i ironlog-app-1 node --input-type=module - < deploy/backup.mjs | gzip > /var/backups/ironlog/…jsonl.gz`, con permisos solo para root.
+- SSH solo con llave; fail2ban y el cortafuegos (22, 80, 443) activos.
+- Al cambiar de dominio: `DOMAIN` y `NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN` en `.env`, dominio autorizado en Firebase, y origen + `/__/auth/handler` en el cliente OAuth.
+
 ### Límites gratuitos y cuándo pagar
 - **Firestore Spark**: 1 GiB, 50 000 lecturas, 20 000 escrituras y 20 000 borrados al día **para todo el proyecto**. Con persistencia offline y catálogo agregado, un usuario activo hace del orden de cientos de lecturas al día: piensa en **decenas** de usuarios activos diarios, no miles. El panel admin avisa al 70 %. Pasar a **Blaze** (pago por uso) cuando la alerta salte con frecuencia.
 - **Vercel Hobby**: solo **uso personal no comercial**. Si la app cobra, tiene anuncios o se ofrece como servicio de una empresa, hace falta **Pro**. La documentación vigente (verificada el 18-oct-2026) permite funciones de hasta 300 s en Hobby; la app corta cada llamada de IA a los 50 s igualmente.

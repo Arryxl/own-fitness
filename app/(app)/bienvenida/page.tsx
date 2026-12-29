@@ -12,6 +12,7 @@ import { Button } from "@/components/ui";
 import { todayISO } from "@/lib/analytics/dates";
 import { patchProfile } from "@/lib/db/write";
 import { EMPHASIS_DESCRIPTION, EMPHASIS_LABEL, EQUIPMENT_LABEL, GOAL_DESCRIPTION, GOAL_LABEL, LEVEL_LABEL, PLACE_LABEL, WEEKDAY_LONG } from "@/lib/format";
+import { isAccountDeleted } from "@/lib/accountDeletion";
 import { COUNTRIES, DIET_RESTRICTIONS, MIN_AGE, PLACE_EQUIPMENT_OFF, defaultProfile, isAdult } from "@/lib/profile";
 import type { Emphasis, Equipment, Goal, Level, Place, Profile, Sex, UnitsPref } from "@/lib/types";
 
@@ -40,7 +41,7 @@ export default function WelcomePage() {
 
   // First visit: create the profile document so progress can be resumed.
   useEffect(() => {
-    if (data.profileState === "missing") patchProfile(data.uid, defaultProfile(user?.displayName ?? null, Date.now(), today));
+    if (data.profileState === "missing" && !isAccountDeleted(data.uid)) patchProfile(data.uid, defaultProfile(user?.displayName ?? null, Date.now(), today));
   }, [data.profileState, data.uid, user, today]);
 
   const adult = isAdult(d.birthDate, today);

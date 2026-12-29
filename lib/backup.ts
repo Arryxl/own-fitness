@@ -77,9 +77,11 @@ export function importBackup(uid: string, b: Backup): Promise<void> {
   return batchPut(uid, items);
 }
 
-function csvCell(v: unknown): string {
+export function csvCell(v: unknown): string {
   if (v == null) return "";
-  const s = String(v);
+  let s = String(v);
+  // Free text starting like a formula would be executed by Excel/Sheets.
+  if (typeof v === "string" && /^[=+\-@\t\r]/.test(s)) s = `'${s}`;
   return /[",\n;]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 

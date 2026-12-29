@@ -58,7 +58,7 @@ export async function requireAdmin(req: Request): Promise<AuthedUser> {
   return u;
 }
 
-/** Best-effort client IP for rate limiting (Vercel sets x-forwarded-for). */
+/** Best-effort client IP for rate limiting (Vercel and our Caddy proxy set x-forwarded-for). */
 export function clientIp(req: Request): string {
   return (req.headers.get("x-forwarded-for") ?? "").split(",")[0].trim() || req.headers.get("x-real-ip") || "local";
 }

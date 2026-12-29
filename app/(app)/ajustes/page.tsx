@@ -4,6 +4,7 @@ import { FileJson, FileSpreadsheet, Loader2, LogOut, Pencil, ShieldCheck, Trash2
 import Link from "next/link";
 import { useRef, useState } from "react";
 import { authedFetch, useAuth } from "@/components/providers/AuthProvider";
+import { markAccountDeleted, unmarkAccountDeleted } from "@/lib/accountDeletion";
 import { useData } from "@/components/providers/DataProvider";
 import { useToast } from "@/components/providers/ToastProvider";
 import { Button, Card, CardHeader, Field, Input, LinkButton, PageHeader, Segmented, Select, Sheet, Toggle, parseNum } from "@/components/ui";
@@ -243,6 +244,7 @@ function DeleteAccountSheet({ onClose }: { onClose: () => void }) {
     try {
       // A fresh token proves a recent sign-in (the server checks auth_time).
       await user.getIdToken(true);
+      markAccountDeleted(user.uid);
       const res = await authedFetch(user, "/api/account/delete", { method: "POST", body: JSON.stringify({ confirm }) });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error((body as { error?: string }).error ?? "No se pudo borrar la cuenta");
@@ -251,9 +253,11 @@ function DeleteAccountSheet({ onClose }: { onClose: () => void }) {
       } catch {
         /* ignore */
       }
+      markAccountDeleted(user.uid);
       await signOut().catch(() => {});
       window.location.replace("/login");
     } catch (e) {
+      unmarkAccountDeleted();
       setError((e as Error).message);
       setBusy(false);
     }

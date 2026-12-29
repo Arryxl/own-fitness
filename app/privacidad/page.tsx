@@ -58,7 +58,7 @@ export default function PrivacyPage() {
             <li>
               <b>Capa gratuita de Gemini:</b> mientras la app use la capa gratuita, <b>Google puede usar el contenido enviado para mejorar sus productos</b>. Por eso el coach requiere tu consentimiento expreso y puedes desactivarlo en cualquier momento en Ajustes.
             </li>
-            <li>El hospedaje de la app (Vercel) procesa las solicitudes técnicas necesarias para servirla.</li>
+            <li>El hospedaje de la app (servidor propio en Hostinger y Vercel) procesa las solicitudes técnicas necesarias para servirla.</li>
           </ul>
           <p className="mt-2">El administrador de la app solo ve métricas agregadas y datos de la cuenta (correo, fechas de alta y acceso, si está bloqueada). No puede ver tus entrenamientos, medidas, comidas ni chats.</p>
         </section>
