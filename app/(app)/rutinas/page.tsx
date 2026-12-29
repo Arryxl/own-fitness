@@ -291,7 +291,7 @@ function UseTemplateSheet({ t, advice, onClose }: { t: ProgramTemplate; advice: 
   const warnings = advice ? [...(advice.avoidReason ? [advice.avoidReason] : []), ...advice.warnings] : [];
 
   function use() {
-    const id = newId(data.uid, "plans");
+    const id = newId();
     const plan = planFromTemplate(t, { id, variant, startDate, now: Date.now() });
     putDoc(data.uid, "plans", id, plan);
     patchProfile(data.uid, { activePlanId: id });

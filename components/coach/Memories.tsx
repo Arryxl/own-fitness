@@ -1,13 +1,11 @@
 "use client";
 
 import { Brain, Check, Loader2, Trash2, X } from "lucide-react";
-import { collection, limit, onSnapshot, orderBy, query } from "firebase/firestore";
-import { useEffect, useState } from "react";
-import { useData } from "@/components/providers/DataProvider";
+import { useMemo, useState } from "react";
+import { useData, useUserList } from "@/components/providers/DataProvider";
 import { useToast } from "@/components/providers/ToastProvider";
 import { Badge, Button, Card, CardHeader, EmptyState, IconButton, Select, TextArea } from "@/components/ui";
 import { removeDoc } from "@/lib/db/write";
-import { getDb } from "@/lib/firebase/client";
 import { useAiPost } from "@/lib/hooks/useAi";
 import type { Memory, MemoryKind } from "@/lib/types";
 
@@ -19,23 +17,9 @@ export const KIND_LABEL: Record<MemoryKind, string> = {
   note: "Nota",
 };
 
-function useSavedMemories(uid: string) {
-  const [list, setList] = useState<Memory[]>([]);
-  useEffect(() => {
-    const q = query(collection(getDb(), "users", uid, "memories"), orderBy("createdAt", "desc"), limit(100));
-    return onSnapshot(q, (s) =>
-      setList(
-        s.docs
-          .map((d) => {
-            const { embedding: _e, ...rest } = d.data();
-            void _e;
-            return { ...(rest as Memory), id: d.id };
-          })
-          .filter((m) => m.status === "saved"),
-      ),
-    );
-  }, [uid]);
-  return list;
+function useSavedMemories() {
+  const all = useUserList<Memory>("memories");
+  return useMemo(() => all.filter((m) => m.status === "saved").sort((a, b) => b.createdAt - a.createdAt).slice(0, 100), [all]);
 }
 
 /** Coach suggestions waiting for confirmation (spec: memories need on-screen approval). */
@@ -88,7 +72,7 @@ export function Memories() {
   const data = useData();
   const post = useAiPost();
   const toast = useToast();
-  const list = useSavedMemories(data.uid);
+  const list = useSavedMemories();
   const [text, setText] = useState("");
   const [kind, setKind] = useState<MemoryKind>("injury");
   const [saving, setSaving] = useState(false);

@@ -1,7 +1,10 @@
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { defineConfig, devices } from "@playwright/test";
 
-// End-to-end tests run against the Firebase emulators (auth + firestore) with
-// a fake AI (AI_FAKE=1): nothing touches the real project or Gemini.
+// End-to-end tests run against a throwaway database (DATA_DIR) with test
+// sign-in (AUTH_DEV=1) and a fake AI (AI_FAKE=1): nothing real is touched.
 //   npm run test:e2e
 const PORT = 3300;
 const baseURL = process.env.E2E_BASE_URL ?? `http://localhost:${PORT}`;
@@ -10,7 +13,7 @@ export default defineConfig({
   testDir: "e2e",
   timeout: 240_000,
   expect: { timeout: 30_000 },
-  workers: 1,
+  workers: 3,
   use: { baseURL, locale: "es-CO", screenshot: "only-on-failure", ...devices["Pixel 7"] },
   webServer: process.env.E2E_BASE_URL
     ? undefined
@@ -20,14 +23,9 @@ export default defineConfig({
         timeout: 240_000,
         reuseExistingServer: false,
         env: {
-          NEXT_PUBLIC_USE_EMULATORS: "1",
-          NEXT_PUBLIC_FIREBASE_PROJECT_ID: "demo-ironlog",
-          NEXT_PUBLIC_FIREBASE_API_KEY: "demo-key",
-          NEXT_PUBLIC_FIREBASE_APP_ID: "demo-app",
-          NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN: "demo-ironlog.firebaseapp.com",
-          FIRESTORE_EMULATOR_HOST: "127.0.0.1:8080",
-          FIREBASE_AUTH_EMULATOR_HOST: "127.0.0.1:9099",
-          FIREBASE_SERVICE_ACCOUNT: "",
+          AUTH_DEV: "1",
+          DATA_DIR: mkdtempSync(path.join(tmpdir(), "ironlog-e2e-")),
+          APP_ORIGIN: baseURL,
           GEMINI_TIER: "free",
           AI_FAKE: "1",
           AI_DAILY_MESSAGES: "2",

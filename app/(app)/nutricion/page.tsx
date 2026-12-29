@@ -1,9 +1,8 @@
 "use client";
 
 import { Check, Loader2, Pencil, Plus, ShoppingCart, Sparkles, Trash2, Utensils } from "lucide-react";
-import { collection, limit, onSnapshot, orderBy, query } from "firebase/firestore";
-import { useEffect, useMemo, useState } from "react";
-import { useData } from "@/components/providers/DataProvider";
+import { useMemo, useState } from "react";
+import { useData, useUserList } from "@/components/providers/DataProvider";
 import { useToast } from "@/components/providers/ToastProvider";
 import { Badge, Button, Card, CardHeader, EmptyState, Field, IconButton, Input, PageHeader, ProgressBar, Ring, Segmented, Select, Sheet, Stat, TextArea, parseNum } from "@/components/ui";
 import { addDays } from "@/lib/analytics/dates";
@@ -15,7 +14,6 @@ import { round } from "@/lib/analytics/units";
 import type { MenuOut } from "@/lib/ai/schemas";
 import { newId, patchProfile, putDoc, removeDoc } from "@/lib/db/write";
 
-import { getDb } from "@/lib/firebase/client";
 import { fmtCop, fmtNum } from "@/lib/format";
 import { useAiEnabled, useAiPost } from "@/lib/hooks/useAi";
 import { useToday } from "@/lib/hooks/useToday";
@@ -153,7 +151,7 @@ export default function NutritionPage() {
             <Button
               size="sm"
               variant="soft"
-              onClick={() => setEditingFood({ id: newId(data.uid, "foods"), name: "", portionLabel: "1 porción", proteinG: null, priceCop: null, priceQty: 1 })}
+              onClick={() => setEditingFood({ id: newId(), name: "", portionLabel: "1 porción", proteinG: null, priceCop: null, priceQty: 1 })}
             >
               <Plus className="size-4" /> Alimento
             </Button>
@@ -248,7 +246,7 @@ function AddMealSheet({ open, onClose }: { open: boolean; onClose: () => void })
   }
 
   function save(meal: { text: string; items: MealItem[]; proteinG: number; kcal?: number | null; source: "manual" | "ai" }) {
-    const id = newId(data.uid, "meals");
+    const id = newId();
     putDoc(data.uid, "meals", id, { ...meal, ts: Date.now(), date: today, estCost: null });
     toast("Comida guardada", "success");
     reset();
@@ -461,13 +459,11 @@ function FoodEditor({ food, onClose }: { food: Food; onClose: () => void }) {
   );
 }
 
-function useLatestMenu(uid: string) {
-  const [menu, setMenu] = useState<(MenuOut & { createdAt: number; periodDays: number }) | null>(null);
-  useEffect(() => {
-    const q = query(collection(getDb(), "users", uid, "aiMenus"), orderBy("createdAt", "desc"), limit(1));
-    return onSnapshot(q, (s) => setMenu((s.docs[0]?.data() as MenuOut & { createdAt: number; periodDays: number }) ?? null));
-  }, [uid]);
-  return menu;
+type SavedMenu = MenuOut & { createdAt: number; periodDays: number };
+
+function useLatestMenu(): SavedMenu | null {
+  const all = useUserList<SavedMenu>("aiMenus");
+  return useMemo(() => all.reduce<SavedMenu | null>((a, b) => (a && a.createdAt >= b.createdAt ? a : b), null), [all]);
 }
 
 function MenuCard() {
@@ -475,7 +471,7 @@ function MenuCard() {
   const post = useAiPost();
   const aiOn = useAiEnabled();
   const toast = useToast();
-  const saved = useLatestMenu(data.uid);
+  const saved = useLatestMenu();
   const [budget, setBudget] = useState(data.profile?.weeklyBudget ? String(data.profile.weeklyBudget) : "");
   const [loading, setLoading] = useState<1 | 7 | null>(null);
   const [showList, setShowList] = useState(false);
@@ -516,7 +512,7 @@ function MenuCard() {
           <Button
             size="sm"
             onClick={() => {
-              putDoc(data.uid, "aiMenus", newId(data.uid, "aiMenus"), { ...draft, createdAt: Date.now() });
+              putDoc(data.uid, "aiMenus", newId(), { ...draft, createdAt: Date.now() });
               setDraft(null);
               toast("Menú guardado", "success");
             }}

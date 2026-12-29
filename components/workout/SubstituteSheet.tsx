@@ -72,7 +72,7 @@ export function SubstituteSheet({
     if (!user || !exercise) return;
     setAi({ loading: true });
     try {
-      const res = await authedFetch(user, "/api/ai/substitute", { method: "POST", body: JSON.stringify({ exerciseId: exercise.id, reason }) });
+      const res = await authedFetch("/api/ai/substitute", { method: "POST", body: JSON.stringify({ exerciseId: exercise.id, reason }) });
       const body = await res.json();
       if (!res.ok) throw new Error(body.error ?? "Error");
       setAi({ loading: false, result: body as AiSubstitute });

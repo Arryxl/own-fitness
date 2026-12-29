@@ -1,20 +1,15 @@
 import "server-only";
-import { FieldValue } from "firebase-admin/firestore";
-import { adminDb } from "@/lib/firebase/admin";
+import { db } from "./db";
 
-export type EventType = "account_deleted" | "user_blocked" | "user_unblocked";
+export type EventType = "account_created" | "signed_in" | "sign_in_failed" | "account_deleted" | "user_blocked" | "user_unblocked";
 
-/**
- * Minimal event log for operations (counts per day + last events). Stores no
- * health data and no email: only the event type, time and an opaque actor uid.
- */
-export async function logEvent(type: EventType, actorUid: string | null): Promise<void> {
-  const day = new Date().toISOString().slice(0, 10);
+const KEEP_DAYS = 90;
+
+/** Minimal log for operations: event type, time and an opaque uid. No health data, no email. */
+export function logEvent(type: EventType, actorUid: string | null): void {
   try {
-    await Promise.all([
-      adminDb().doc(`system/events-${day}`).set({ [type]: FieldValue.increment(1), updatedAt: Date.now() }, { merge: true }),
-      adminDb().collection("system/eventLog/items").add({ type, at: Date.now(), actor: actorUid }),
-    ]);
+    db().prepare("INSERT INTO events (type, at, actor) VALUES (?, ?, ?)").run(type, Date.now(), actorUid);
+    db().prepare("DELETE FROM events WHERE at < ?").run(Date.now() - KEEP_DAYS * 86_400_000);
   } catch {
     /* never block the action because of logging */
   }

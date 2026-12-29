@@ -5,15 +5,15 @@ services:
     build:
       context: ..
       args:
-        NEXT_PUBLIC_FIREBASE_API_KEY: ${NEXT_PUBLIC_FIREBASE_API_KEY:?}
-        NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN: ${NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN:?}
-        NEXT_PUBLIC_FIREBASE_PROJECT_ID: ${NEXT_PUBLIC_FIREBASE_PROJECT_ID:?}
-        NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET: ${NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET:?}
-        NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID: ${NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID:?}
-        NEXT_PUBLIC_FIREBASE_APP_ID: ${NEXT_PUBLIC_FIREBASE_APP_ID:?}
         GEMINI_TIER: ${GEMINI_TIER:-free}
     image: ironlog-app:latest
     env_file: /opt/ironlog/.env
+    environment:
+      APP_ORIGIN: https://${DOMAIN:?}
+      DATA_DIR: /data
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?}
+    volumes:
+      - data:/data
     restart: unless-stopped
     init: true
     cap_drop: [ALL]
@@ -55,5 +55,7 @@ networks:
     external: true
 
 volumes:
+  # The users' data. Never delete it: see README, "Copias de seguridad".
+  data:
   caddy_data:
   caddy_config:

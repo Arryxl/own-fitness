@@ -1,79 +1,55 @@
-// Client write helpers. Firestore resolves write promises only after the server
-// acknowledges them, which never happens offline, so callers fire-and-forget:
-// the local cache (and every onSnapshot listener) updates immediately and the
-// write syncs when the connection returns.
-import { collection, deleteDoc, doc, setDoc, updateDoc, writeBatch, type DocumentData } from "firebase/firestore";
+// Client write helpers. Writes go to the device first (screens update at once)
+// and are sent to the server in the background, so callers fire-and-forget.
 import { emitToast } from "@/components/providers/ToastProvider";
-import { getDb } from "@/lib/firebase/client";
+import { localDb, syncNow } from "./client";
+import { PROFILE_COL, PROFILE_ID, randomId, type Data, type Op, type UserCollection } from "./ops";
 
-export type UserCollection =
-  | "exerciseOverrides"
-  | "personalRecords"
-  | "plans"
-  | "workouts"
-  | "bodyMetrics"
-  | "activity"
-  | "meals"
-  | "foods"
-  | "weeklyStats"
-  | "weekPlans"
-  | "aiReports"
-  | "aiChats"
-  | "aiMenus"
-  | "memories"
-  | "proposals";
+export type { UserCollection } from "./ops";
 
 function report(e: unknown) {
   console.error(e);
-  const code = (e as { code?: string }).code;
-  emitToast(code === "permission-denied" ? "Sin permiso para guardar (¿sesión cerrada?)" : "No se pudo guardar. Reintenta.", "error");
+  emitToast("No se pudo guardar. Reintenta.", "error");
 }
 
-export function newId(uid: string, col: UserCollection): string {
-  return doc(collection(getDb(), "users", uid, col)).id;
+async function write(uid: string, ops: Omit<Op, "opId">[]): Promise<void> {
+  await localDb(uid).write(ops.map((o) => ({ ...o, opId: randomId() })));
+  void syncNow();
+}
+
+export function newId(): string {
+  return randomId();
 }
 
 /** Strip the `id` field: it's the document key, not data. */
-function body(data: object): DocumentData {
+function body(data: object): Data {
   const { id: _id, ...rest } = data as { id?: string };
   void _id;
   return rest;
 }
 
 export function putDoc(uid: string, col: UserCollection, id: string, data: object, merge = false): void {
-  setDoc(doc(getDb(), "users", uid, col, id), body(data), { merge }).catch(report);
+  write(uid, [{ type: merge ? "merge" : "set", col, id, data: body(data) }]).catch(report);
 }
 
-export function patchDoc(uid: string, col: UserCollection, id: string, data: DocumentData): void {
-  updateDoc(doc(getDb(), "users", uid, col, id), data).catch(report);
+export function patchDoc(uid: string, col: UserCollection, id: string, data: Data): void {
+  write(uid, [{ type: "patch", col, id, data }]).catch(report);
 }
 
 export function removeDoc(uid: string, col: UserCollection, id: string): void {
-  deleteDoc(doc(getDb(), "users", uid, col, id)).catch(report);
+  write(uid, [{ type: "delete", col, id }]).catch(report);
 }
 
-export function patchProfile(uid: string, data: DocumentData): void {
-  setDoc(doc(getDb(), "users", uid), data, { merge: true }).catch(report);
+export function patchProfile(uid: string, data: object): void {
+  write(uid, [{ type: "merge", col: PROFILE_COL, id: PROFILE_ID, data: data as Data }]).catch(report);
 }
 
-/** Batched writes (max 500 ops per batch). Returns the commit promise for callers that want it. */
-export function batchPut(uid: string, items: { col: UserCollection | null; id?: string; data: DocumentData; merge?: boolean }[]): Promise<void> {
-  const db = getDb();
-  const chunks: (typeof items)[] = [];
-  for (let i = 0; i < items.length; i += 450) chunks.push(items.slice(i, i + 450));
-  return Promise.all(
-    chunks.map((chunk) => {
-      const b = writeBatch(db);
-      for (const it of chunk) {
-        const ref = it.col ? doc(db, "users", uid, it.col, it.id!) : doc(db, "users", uid);
-        b.set(ref, it.data, { merge: it.merge ?? false });
-      }
-      return b.commit();
-    }),
-  ).then(() => undefined);
+/** Many writes at once (col null = the profile). Resolves when they are safe on this device. */
+export function batchPut(uid: string, items: { col: UserCollection | null; id?: string; data: Data; merge?: boolean }[]): Promise<void> {
+  return write(
+    uid,
+    items.map((it) => ({ type: it.merge ? ("merge" as const) : ("set" as const), col: it.col ?? PROFILE_COL, id: it.col ? it.id! : PROFILE_ID, data: it.data })),
+  );
 }
-
-export { report as reportWriteError };
 
 /** Saves a whole plan, stamping updatedAt. */
 export function savePlan<T extends { id: string }>(uid: string, plan: T): void {

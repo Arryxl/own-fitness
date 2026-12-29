@@ -6,17 +6,15 @@ import { applyProposal } from "@/lib/proposals";
 import { SeedSchema } from "@/lib/seed/schema";
 import type { PlanChangeProposal } from "@/lib/types";
 
-// The coach tools run on the server with the Admin SDK: replace it with an
-// in-memory collection so we can see exactly what a proposal stores.
+// The coach tools run on the server on the server: replace the store
+// so we can see exactly what a proposal saves.
 const stored: { path: string; data: Record<string, unknown> }[] = [];
-vi.mock("server-only", () => ({}));
 vi.mock("../memory", () => ({ searchMemories: async () => [] }));
-vi.mock("@/lib/firebase/admin", () => ({
-  adminDb: () => ({
-    collection: (path: string) => ({
-      doc: () => ({ id: `doc${stored.length + 1}`, set: async (data: Record<string, unknown>) => void stored.push({ path, data }) }),
-    }),
-  }),
+vi.mock("@/lib/server/store", () => ({
+  putDoc: (uid: string, col: string, data: Record<string, unknown>) => {
+    stored.push({ path: `users/${uid}/${col}`, data });
+    return `doc${stored.length}`;
+  },
 }));
 
 const { runTool, toolDeclarations } = await import("../tools");

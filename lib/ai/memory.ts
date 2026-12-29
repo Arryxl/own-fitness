@@ -1,7 +1,7 @@
 import "server-only";
-import { FieldValue } from "firebase-admin/firestore";
-import { adminDb } from "@/lib/firebase/admin";
-import type { MemoryKind } from "@/lib/types";
+import { listDocs, putDoc, saveVector, vectors } from "@/lib/server/store";
+import { randomId } from "@/lib/db/ops";
+import type { Memory, MemoryKind } from "@/lib/types";
 import { MODELS, ai } from "./client";
 
 // RAG over the user's memories (section 7.4). gemini-embedding-2 takes no
@@ -30,50 +30,41 @@ export async function embed(text: string, mode: "query" | "document", title?: st
   return v;
 }
 
-function dot(a: number[], b: number[]): number {
+type Vector = ArrayLike<number>;
+
+function dot(a: Vector, b: Vector): number {
   let s = 0;
   for (let i = 0; i < a.length; i++) s += a[i] * b[i];
   return s;
 }
 
-function norm(a: number[]): number {
+function norm(a: Vector): number {
   return Math.sqrt(dot(a, a)) || 1;
 }
 
 /** Embeds and stores a memory as confirmed. If `id` exists (a pending suggestion) it is confirmed in place. */
 export async function storeMemory(uid: string, input: { id?: string; text: string; kind: MemoryKind; sourceRef: string }): Promise<string> {
   const vector = await embed(input.text, "document", KIND_TITLE[input.kind]);
-  const col = adminDb().collection(`users/${uid}/memories`);
-  const ref = input.id ? col.doc(input.id) : col.doc();
-  await ref.set(
-    {
-      text: input.text,
-      kind: input.kind,
-      sourceRef: input.sourceRef,
-      createdAt: Date.now(),
-      status: "saved",
-      embedding: FieldValue.vector(vector),
-    },
-    { merge: true },
-  );
-  return ref.id;
+  const id = input.id ?? randomId();
+  putDoc(uid, "memories", { text: input.text, kind: input.kind, sourceRef: input.sourceRef, createdAt: Date.now(), status: "saved" }, id, true);
+  saveVector(uid, id, vector);
+  return id;
 }
 
 export async function searchMemories(uid: string, query: string, k: number) {
-  const snap = await adminDb()
-    .collection(`users/${uid}/memories`)
-    .orderBy("createdAt", "desc")
-    .limit(MAX_SCAN)
-    .get();
-  const docs = snap.docs.filter((d) => d.get("status") === "saved");
+  const docs = listDocs<Memory>(uid, "memories")
+    .filter((m) => m.status === "saved")
+    .sort((a, b) => b.createdAt - a.createdAt)
+    .slice(0, MAX_SCAN);
   if (docs.length === 0) return [];
   const q = await embed(query, "query");
   const qn = norm(q);
+  const saved = vectors(uid);
   return docs
-    .map((d) => {
-      const v = (d.get("embedding") as { toArray(): number[] } | undefined)?.toArray();
+    .map((m) => {
+      const v = saved.get(m.id);
       if (!v || v.length !== q.length) return null;
-      return { id: d.id, text: d.get("text") as string, kind: d.get("kind") as string, createdAt: d.get("createdAt") as number, score: dot(q, v) / (qn * norm(v)) };
+      return { id: m.id, text: m.text, kind: m.kind as string, createdAt: m.createdAt, score: dot(q, v) / (qn * norm(v)) };
     })
     .filter((x): x is NonNullable<typeof x> => !!x)
     .sort((a, b) => b.score - a.score)

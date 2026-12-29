@@ -53,7 +53,7 @@ export default function WeekPage() {
   }
 
   function createBlankPlan() {
-    const id = newId(data.uid, "plans");
+    const id = newId();
     const now = Date.now();
     const p = data.profile;
     const blank: Plan = {

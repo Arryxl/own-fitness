@@ -3,7 +3,7 @@ import Link from "next/link";
 
 export const metadata: Metadata = { title: "Privacidad" };
 
-const UPDATED = "18 de octubre de 2026";
+const UPDATED = "29 de diciembre de 2026";
 
 export default function PrivacyPage() {
   return (
@@ -21,7 +21,7 @@ export default function PrivacyPage() {
           <h2 className="text-lg font-bold">Qué datos guardamos</h2>
           <ul className="mt-2 list-disc space-y-1 pl-5">
             <li>
-              <b>Cuenta:</b> tu correo y, si usas Google, el identificador de tu cuenta de Google (Firebase Authentication).
+              <b>Cuenta:</b> tu nombre, tu correo y el identificador de tu cuenta de Google, que recibimos cuando entras con Google. No vemos tu contraseña.
             </li>
             <li>
               <b>Perfil:</b> alias, fecha de nacimiento, sexo, estatura, peso, objetivo, nivel, días de entrenamiento, equipo disponible, lesiones o molestias que declares, país, moneda, presupuesto y restricciones alimentarias.
@@ -33,7 +33,7 @@ export default function PrivacyPage() {
               <b>Coach de IA (si lo activas):</b> conversaciones, informes, propuestas y notas que decidas guardar.
             </li>
             <li>
-              <b>Uso técnico:</b> contadores de consultas a la IA por día y un registro mínimo de eventos (por ejemplo, «cuenta borrada»), sin datos de salud.
+              <b>Uso técnico:</b> contadores de consultas a la IA por día y un registro mínimo de eventos (por ejemplo, inicio de sesión o cuenta borrada) durante 90 días, sin datos de salud. Una cookie propia mantiene tu sesión; no usamos cookies de publicidad ni de seguimiento.
             </li>
           </ul>
           <p className="mt-2">Algunos de estos datos (peso, medidas, lesiones) son datos relacionados con la salud: los tratamos como sensibles.</p>
@@ -50,7 +50,10 @@ export default function PrivacyPage() {
           <h2 className="text-lg font-bold">Con quién se comparten</h2>
           <ul className="mt-2 list-disc space-y-1 pl-5">
             <li>
-              <b>Google Firebase</b> (Authentication y Cloud Firestore) almacena tu cuenta y tus datos.
+              <b>Hostinger</b> aloja el servidor propio donde se guardan tu cuenta y tus datos.
+            </li>
+            <li>
+              <b>Google</b> confirma quién eres al iniciar sesión.
             </li>
             <li>
               <b>Google Gemini API</b>, solo si activas el coach de IA. Se envían métricas (series, cargas, peso, medidas, comidas, notas, edad, sexo, objetivo, lesiones declaradas). <b>Nunca</b> se envían tu nombre, alias, correo ni fecha de nacimiento.
@@ -58,7 +61,6 @@ export default function PrivacyPage() {
             <li>
               <b>Capa gratuita de Gemini:</b> mientras la app use la capa gratuita, <b>Google puede usar el contenido enviado para mejorar sus productos</b>. Por eso el coach requiere tu consentimiento expreso y puedes desactivarlo en cualquier momento en Ajustes.
             </li>
-            <li>El hospedaje de la app (servidor propio en Hostinger y Vercel) procesa las solicitudes técnicas necesarias para servirla.</li>
           </ul>
           <p className="mt-2">El administrador de la app solo ve métricas agregadas y datos de la cuenta (correo, fechas de alta y acceso, si está bloqueada). No puede ver tus entrenamientos, medidas, comidas ni chats.</p>
         </section>
@@ -66,7 +68,7 @@ export default function PrivacyPage() {
         <section>
           <h2 className="text-lg font-bold">Cuánto tiempo se conservan</h2>
           <p className="mt-2">
-            Mientras tengas cuenta. Si la borras, eliminamos de inmediato tu cuenta y todos tus datos de Firestore. Las interacciones con Gemini se retienen en los sistemas de Google según sus términos (en la capa gratuita, alrededor de un día para el almacenamiento de la interacción, además del uso para mejora de productos descrito arriba).
+            Mientras tengas cuenta. Si la borras, eliminamos de inmediato tu cuenta y todos tus datos de la base de datos; en las copias de seguridad desaparecen en un máximo de 15 días. Las interacciones con Gemini se retienen en los sistemas de Google según sus términos (en la capa gratuita, alrededor de un día para el almacenamiento de la interacción, además del uso para mejora de productos descrito arriba).
           </p>
         </section>
 
@@ -98,7 +100,7 @@ export default function PrivacyPage() {
         <section>
           <h2 className="text-lg font-bold">Seguridad</h2>
           <p className="mt-2">
-            Cada cuenta solo puede leer y escribir sus propios datos (reglas de seguridad de Firestore). La clave de la IA y las credenciales de servidor nunca llegan al navegador. Ningún sistema es infalible: usa una contraseña única.
+            Cada cuenta solo puede leer y escribir sus propios datos, y toda la comunicación va cifrada. La clave de la IA y las credenciales de servidor nunca llegan al navegador. Ningún sistema es infalible: protege tu cuenta de Google con verificación en dos pasos.
           </p>
         </section>
       </article>

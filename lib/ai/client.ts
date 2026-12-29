@@ -9,7 +9,7 @@ export const MODELS = {
   embedding: process.env.GEMINI_EMBEDDING_MODEL || "gemini-embedding-2",
 };
 
-/** Hard ceiling per AI request so we answer before Vercel Hobby's 60 s limit. */
+/** Hard ceiling per AI request so the user isn't left waiting (deploys wait 60 s). */
 export const AI_DEADLINE_MS = 50_000;
 
 let client: GoogleGenAI | null = null;

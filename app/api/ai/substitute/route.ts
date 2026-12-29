@@ -20,7 +20,7 @@ const SYSTEM = `Propones UN ejercicio de reemplazo para un usuario que entrena s
 
 export async function POST(req: Request) {
   try {
-    const ctx = await prepareAiRoute(req, "substitute");
+    const ctx = await prepareAiRoute(req);
     const parsed = Body.safeParse(ctx.body);
     if (!parsed.success) return Response.json({ error: "Solicitud inválida" }, { status: 400 });
     const exercises = await ctx.data.exercises();

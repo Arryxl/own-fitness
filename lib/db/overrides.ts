@@ -8,7 +8,7 @@ export function saveOverride(uid: string, exerciseId: string, patch: Partial<Omi
 
 /** Creates a user-only exercise; returns its id. */
 export function createCustomExercise(uid: string, def: Omit<CatalogExercise, "id" | "source" | "available">): string {
-  const id = `custom_${newId(uid, "exerciseOverrides")}`;
+  const id = `custom_${newId()}`;
   putDoc(uid, "exerciseOverrides", id, { id, userModified: true, custom: def, available: true, updatedAt: Date.now() });
   return id;
 }

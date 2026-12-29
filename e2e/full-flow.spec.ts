@@ -1,47 +1,15 @@
 import { expect, test, type Page } from "@playwright/test";
-
-const PROJECT = "demo-ironlog";
-const AUTH = "http://127.0.0.1:9099";
-const FS = "http://127.0.0.1:8080";
-
-async function verifyEmail(email: string) {
-  const res = await fetch(`${AUTH}/emulator/v1/projects/${PROJECT}/oobCodes`);
-  const { oobCodes } = (await res.json()) as { oobCodes: { email: string; requestType: string; oobLink: string }[] };
-  const code = oobCodes.reverse().find((c) => c.email === email && c.requestType === "VERIFY_EMAIL");
-  expect(code, "verification email").toBeTruthy();
-  await fetch(code!.oobLink.replace("127.0.0.1:9099", "127.0.0.1:9099"));
-}
-
-async function accountExists(email: string): Promise<boolean> {
-  const res = await fetch(`${AUTH}/identitytoolkit.googleapis.com/v1/projects/${PROJECT}/accounts:query`, {
-    method: "POST",
-    headers: { Authorization: "Bearer owner", "Content-Type": "application/json" },
-    body: JSON.stringify({ expression: [{ email }], returnUserInfo: true }),
-  });
-  const j = (await res.json()) as { userInfo?: unknown[] };
-  return (j.userInfo?.length ?? 0) > 0;
-}
+import { remains, signInAs } from "./helpers";
 
 async function next(page: Page) {
   await page.getByRole("button", { name: /Siguiente|Ver rutinas recomendadas/ }).click();
 }
 
 test("registro → onboarding → rutina → entreno offline → informe IA → cuota → borrar cuenta", async ({ page, context }) => {
-  const email = `e2e-${Date.now()}@example.com`;
-
-  // 1) Sign up with email/password and verify the address.
-  await page.goto("/login");
-  await page.getByRole("tab", { name: "Crear cuenta" }).click();
-  await page.getByLabel("Nombre o alias").fill("Prueba");
-  await page.getByLabel("Correo").fill(email);
-  await page.getByLabel("Contraseña").fill("contraseña-segura-123");
-  await page.getByRole("button", { name: "Crear cuenta", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Verifica tu correo" })).toBeVisible();
-  await verifyEmail(email);
-  await page.getByRole("button", { name: "Ya lo verifiqué" }).click();
+  // 1) Sign in for the first time.
+  const uid = await signInAs(page, "Prueba");
 
   // 2) Onboarding (health + privacy acceptance, adult check, AI consent).
-  await expect(page.getByText(/Paso 1 de 6/)).toBeVisible();
   await page.getByLabel("Entiendo y acepto el aviso de salud.").check();
   await page.getByRole("checkbox", { name: /política de privacidad/ }).check();
   await next(page);
@@ -103,7 +71,7 @@ test("registro → onboarding → rutina → entreno offline → informe IA → 
   await page.getByLabel(/Escribe "BORRAR"/).fill("BORRAR");
   await page.getByRole("button", { name: "Borrar todo definitivamente" }).click();
   await expect(page).toHaveURL(/\/login/, { timeout: 30_000 });
-  expect(await accountExists(email)).toBe(false);
-  const docs = await fetch(`${FS}/v1/projects/${PROJECT}/databases/(default)/documents/users`, { headers: { Authorization: "Bearer owner" } }).then((r) => r.json());
-  expect(docs.documents ?? []).toEqual([]);
+  // Nothing is left, not even after giving open pages time to sync again.
+  await page.waitForTimeout(1500);
+  expect(await remains(page, uid)).toEqual({ users: 0, docs: 0, sessions: 0 });
 });

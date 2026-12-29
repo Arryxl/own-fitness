@@ -10,7 +10,8 @@ import { MUSCLES, type RecommendationRule } from "@/lib/seed/schema";
 import { exerciseHistory, exerciseTrend, performanceDroppedTwice, workingSets } from "@/lib/analytics/strength";
 import { round } from "@/lib/analytics/units";
 import { PRIORITY_MUSCLES, VOLUME_TARGET, planVolume, setsByMuscle, volumeStatus } from "@/lib/analytics/volume";
-import { adminDb } from "@/lib/firebase/admin";
+import { putDoc } from "@/lib/server/store";
+import { seed } from "@/lib/seed";
 import { WEEKDAY_LONG } from "@/lib/format";
 import { applyProposal } from "@/lib/proposals";
 import type { PlanSession } from "@/lib/types";
@@ -343,11 +344,10 @@ const TOOLS = [
       if ("error" in checked) return { error: checked.error };
       const proposal = { summary: a.summary, rationale: a.rationale, planId: plan.id, sessionKey: "", op: "add_block" as const, block: checked.block };
       if (!applyProposal(plan, { ...proposal, id: "check", status: "pending", createdAt: 0 })) return { error: "La propuesta no se puede aplicar a este plan." };
-      const ref = adminDb().collection(`users/${data.uid}/proposals`).doc();
-      await ref.set({ ...proposal, status: "pending", createdAt: Date.now() });
+      const proposalId = putDoc(data.uid, "proposals", { ...proposal, status: "pending", createdAt: Date.now() });
       return {
         ok: true,
-        proposalId: ref.id,
+        proposalId,
         days: checked.block.weekdays.map((d) => WEEKDAY_LONG[d - 1]),
         exercises: checked.block.items.map((i) => `${map.get(i.exerciseId)?.name}: ${i.sets}×${i.repMin}-${i.repMax} ${i.repUnit}`),
         warnings: checked.warnings,
@@ -360,8 +360,8 @@ const TOOLS = [
     description: "Lista las plantillas de la biblioteca (hipertrofia, fuerza, definición, acondicionamiento, casos especiales y rutinas para mujeres por enfoque: glúteo y pierna, pierna, todo el cuerpo, tren superior) con objetivo, días, nivel, lugar, enfoque, fuente y si son recomendadas para el perfil. Cita plantillas por id; NO inventes rutinas.",
     args: z.object({}),
     run: async (_a, { data }) => {
-      const [templates, p, metaSnap] = await Promise.all([data.templates(), data.profile(), adminDb().doc("catalog/meta").get()]);
-      const rules = (metaSnap.get("recommendationRules") as RecommendationRule[] | undefined) ?? [];
+      const [templates, p] = await Promise.all([data.templates(), data.profile()]);
+      const rules: RecommendationRule[] = seed().recommendationRules;
       const rec = recommendTemplates(templates, rules, { goal: p?.goal ?? null, level: p?.level ?? null, trainingDays: p?.trainingDays ?? [], place: p?.trainingPlace ?? "gym", ageYears: ageFromBirthDate(p?.birthDate ?? null, data.today), sex: p?.sex ?? null, emphasis: p?.emphasis ?? null });
       return templates.map((t) => ({
         id: t.id,
@@ -454,9 +454,8 @@ const TOOLS = [
       };
       if (!applyProposal(plan, { ...proposal, id: "check", status: "pending", createdAt: 0 }))
         return { error: "Ese cambio no se puede aplicar: revisa que el ejercicio esté en esa sesión y que los datos estén completos (series, repMin ≤ repMax)." };
-      const ref = adminDb().collection(`users/${data.uid}/proposals`).doc();
-      await ref.set({ ...proposal, status: "pending", createdAt: Date.now() });
-      return { ok: true, proposalId: ref.id, message: "Propuesta creada; el usuario debe aprobarla en la app." };
+      const proposalId = putDoc(data.uid, "proposals", { ...proposal, status: "pending", createdAt: Date.now() });
+      return { ok: true, proposalId, message: "Propuesta creada; el usuario debe aprobarla en la app." };
     },
   }),
   tool({
@@ -464,8 +463,7 @@ const TOOLS = [
     description: "Sugiere guardar una nota duradera (lesión, preferencia, objetivo, conclusión). Queda pendiente hasta que el usuario la confirme.",
     args: z.object({ text: z.string().min(3).max(500), kind: z.enum(["insight", "preference", "injury", "goal", "note"]) }),
     run: async ({ text, kind }, { data }) => {
-      const ref = adminDb().collection(`users/${data.uid}/memories`).doc();
-      await ref.set({ text, kind, sourceRef: "coach", createdAt: Date.now(), status: "pending" });
+      putDoc(data.uid, "memories", { text, kind, sourceRef: "coach", createdAt: Date.now(), status: "pending" });
       return { ok: true, message: "Nota sugerida; el usuario la confirmará." };
     },
   }),

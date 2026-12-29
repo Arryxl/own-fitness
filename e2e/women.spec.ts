@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { signInAs } from "./helpers";
 
 // Routines for women: choosing "Glúteo y pierna" during onboarding recommends
 // the glute templates, and the routines page can filter them. Set
@@ -9,20 +10,7 @@ test("rutinas para mujeres según el enfoque elegido", async ({ page }) => {
   const shot = async (name: string) => {
     if (dir) await page.screenshot({ path: `${dir}/${name}.png`, fullPage: true });
   };
-  const email = `mujer-${Date.now()}@example.com`;
-  await page.goto("/login");
-  await page.getByRole("tab", { name: "Crear cuenta" }).click();
-  await page.getByLabel("Nombre o alias").fill("Laura");
-  await page.getByLabel("Correo").fill(email);
-  await page.getByLabel("Contraseña").fill("contraseña-segura-123");
-  await page.getByRole("button", { name: "Crear cuenta", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Verifica tu correo" })).toBeVisible();
-  const codes = (await (await fetch("http://127.0.0.1:9099/emulator/v1/projects/demo-ironlog/oobCodes")).json()).oobCodes as {
-    email: string;
-    oobLink: string;
-  }[];
-  await fetch(codes.reverse().find((c) => c.email === email)!.oobLink);
-  await page.getByRole("button", { name: "Ya lo verifiqué" }).click();
+  await signInAs(page, "Laura");
   await page.getByLabel("Entiendo y acepto el aviso de salud.").check();
   await page.getByRole("checkbox", { name: /política de privacidad/ }).check();
   const next = () => page.getByRole("button", { name: /Siguiente|Ver rutinas recomendadas/ }).click();

@@ -6,8 +6,9 @@ import { WeeklyReportSchema } from "@/lib/ai/schemas";
 import { generateStructured } from "@/lib/ai/structured";
 import { lastClosedWeek, runTool } from "@/lib/ai/tools";
 import { addDays, daysBetween, isoWeekday } from "@/lib/analytics/dates";
-import { adminDb } from "@/lib/firebase/admin";
 import { prepareAiRoute, toErrorResponse } from "@/lib/server/aiRoute";
+import { listDocs, putDoc } from "@/lib/server/store";
+import type { AiReport } from "@/lib/types";
 
 export const maxDuration = 60;
 
@@ -21,7 +22,7 @@ const Body = z.object({
 
 export async function POST(req: Request) {
   try {
-    const ctx = await prepareAiRoute(req, "report");
+    const ctx = await prepareAiRoute(req);
     const parsed = Body.safeParse(ctx.body);
     if (!parsed.success) return Response.json({ error: "Solicitud inválida" }, { status: 400 });
     const { data, user, today } = ctx;
@@ -35,10 +36,9 @@ export async function POST(req: Request) {
     }
     if (end >= today) type = "adhoc"; // week still open: partial analysis
 
-    const reports = adminDb().collection(`users/${user.uid}/aiReports`);
     if (parsed.data.auto) {
-      const existing = await reports.where("periodStart", "==", start).limit(1).get();
-      if (!existing.empty) return Response.json({ id: existing.docs[0].id, existing: true });
+      const existing = listDocs<AiReport>(user.uid, "aiReports").find((r) => r.periodStart === start);
+      if (existing) return Response.json({ id: existing.id, existing: true });
     }
 
     // Collect the evidence deterministically with the same tools the chat uses.
@@ -74,8 +74,7 @@ ${JSON.stringify(evidence)}`;
     const { data: out, model } = await generateStructured({ uid: ctx.user.uid, system, input, schema: WeeklyReportSchema, deadline, temperature: 0.3 });
     const verdict = insufficient ? "insufficient_data" : out.verdict;
 
-    const ref = reports.doc();
-    await ref.set({
+    const id = putDoc(user.uid, "aiReports", {
       type,
       periodStart: start,
       periodEnd: end,
@@ -95,11 +94,9 @@ ${JSON.stringify(evidence)}`;
       },
     });
     if (out.memory && out.memory.length > 10) {
-      await adminDb()
-        .collection(`users/${user.uid}/memories`)
-        .add({ text: out.memory, kind: "insight", sourceRef: `aiReports/${ref.id}`, createdAt: Date.now(), status: "pending" });
+      putDoc(user.uid, "memories", { text: out.memory, kind: "insight", sourceRef: `aiReports/${id}`, createdAt: Date.now(), status: "pending" });
     }
-    return Response.json({ id: ref.id });
+    return Response.json({ id });
   } catch (e) {
     return toErrorResponse(e);
   }

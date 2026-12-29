@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { signInAs } from "./helpers";
 
 // Visual tour for reviews: SCREENSHOTS_DIR=... npm run test:e2e -- screens
 const dir = process.env.SCREENSHOTS_DIR;
@@ -6,21 +7,11 @@ const dir = process.env.SCREENSHOTS_DIR;
 test.skip(!dir, "set SCREENSHOTS_DIR to capture screens");
 
 test("capturas", async ({ page }) => {
-  const email = `tour-${Date.now()}@example.com`;
   const shot = (name: string) => page.screenshot({ path: `${dir}/${name}.png`, fullPage: true });
   await page.goto("/login");
   await page.waitForTimeout(1500);
   await shot("01-login");
-  await page.getByRole("tab", { name: "Crear cuenta" }).click();
-  await page.getByLabel("Nombre o alias").fill("Juan");
-  await page.getByLabel("Correo").fill(email);
-  await page.getByLabel("Contraseña").fill("contraseña-segura-123");
-  await page.getByRole("button", { name: "Crear cuenta", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Verifica tu correo" })).toBeVisible();
-  await shot("02-verificar");
-  const codes = (await (await fetch("http://127.0.0.1:9099/emulator/v1/projects/demo-ironlog/oobCodes")).json()).oobCodes as { email: string; oobLink: string }[];
-  await fetch(codes.reverse().find((c) => c.email === email)!.oobLink);
-  await page.getByRole("button", { name: "Ya lo verifiqué" }).click();
+  await signInAs(page, "Juan");
   await page.getByLabel("Entiendo y acepto el aviso de salud.").check();
   await page.getByRole("checkbox", { name: /política de privacidad/ }).check();
   await shot("03-bienvenida");

@@ -1,181 +1,98 @@
 "use client";
 
-import {
-  GoogleAuthProvider,
-  createUserWithEmailAndPassword,
-  getRedirectResult,
-  onIdTokenChanged,
-  sendEmailVerification,
-  sendPasswordResetEmail,
-  signInWithEmailAndPassword,
-  signInWithPopup,
-  signInWithRedirect,
-  signOut as fbSignOut,
-  updateProfile,
-  type User,
-} from "firebase/auth";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { firebaseConfigured, getClientAuth } from "@/lib/firebase/client";
+import { closeLocalDb, setSignedOutHandler, syncNow } from "@/lib/db/client";
 
-type Status = "loading" | "signed_out" | "unverified" | "signed_in" | "unconfigured";
+type Status = "loading" | "signed_out" | "signed_in";
+
+export interface User {
+  uid: string;
+  email: string;
+  displayName: string | null;
+  admin: boolean;
+}
 
 interface AuthCtx {
   status: Status;
   user: User | null;
   isAdmin: boolean;
-  error: string | null;
-  clearError: () => void;
-  signInWithGoogle: () => Promise<void>;
-  signInWithEmail: (email: string, password: string) => Promise<boolean>;
-  signUpWithEmail: (email: string, password: string, alias: string) => Promise<boolean>;
-  resetPassword: (email: string) => Promise<boolean>;
-  resendVerification: () => Promise<boolean>;
-  refreshUser: () => Promise<void>;
+  /** Leaves the app to choose a Google account; it returns signed in. */
+  signInWithGoogle: () => void;
   signOut: () => Promise<void>;
+  /** After the server deleted the account: forget everything on this device. */
+  forgetAccount: () => Promise<void>;
 }
 
 const Ctx = createContext<AuthCtx | null>(null);
 
-/** Google accounts are verified by Google; email/password accounts must confirm their address. */
-function isVerified(u: User): boolean {
-  return u.emailVerified || u.providerData.some((p) => p.providerId === "google.com");
+// Who is signed in, remembered to open the app without signal. It grants
+// nothing: the session itself is an HttpOnly cookie that scripts can't read.
+const KEY = "ironlog:user";
+
+function remembered(): User | null {
+  try {
+    const u = JSON.parse(localStorage.getItem(KEY) ?? "null") as User | null;
+    return typeof u?.uid === "string" ? u : null;
+  } catch {
+    return null;
+  }
 }
 
-export function friendlyAuthError(e: unknown): string {
-  const code = (e as { code?: string }).code ?? "";
-  const map: Record<string, string> = {
-    "auth/invalid-credential": "Correo o contraseña incorrectos.",
-    "auth/invalid-login-credentials": "Correo o contraseña incorrectos.",
-    "auth/wrong-password": "Correo o contraseña incorrectos.",
-    "auth/user-not-found": "Correo o contraseña incorrectos.",
-    "auth/email-already-in-use": "Ya existe una cuenta con ese correo. Inicia sesión o recupera tu contraseña.",
-    "auth/weak-password": "La contraseña debe tener al menos 8 caracteres.",
-    "auth/invalid-email": "El correo no es válido.",
-    "auth/too-many-requests": "Demasiados intentos. Espera unos minutos y vuelve a intentar.",
-    "auth/user-disabled": "Esta cuenta está bloqueada. Si crees que es un error, contacta al administrador.",
-    "auth/network-request-failed": "Sin conexión. Conéctate para iniciar sesión.",
-    "auth/unauthorized-domain": "Este dominio no está autorizado en Firebase Auth (Ajustes → Dominios autorizados).",
-    "auth/requires-recent-login": "Por seguridad, vuelve a iniciar sesión e inténtalo de nuevo.",
-  };
-  return map[code] ?? "No se pudo completar la acción. Intenta de nuevo.";
+function remember(u: User | null): void {
+  try {
+    if (u) localStorage.setItem(KEY, JSON.stringify(u));
+    else localStorage.removeItem(KEY);
+  } catch {
+    /* storage unavailable */
+  }
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const [status, setStatus] = useState<Status>(firebaseConfigured ? "loading" : "unconfigured");
-  const [user, setUser] = useState<User | null>(null);
-  const [isAdmin, setIsAdmin] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [state, setState] = useState<{ status: Status; user: User | null }>({ status: "loading", user: null });
+
+  const set = useCallback((user: User | null) => {
+    remember(user);
+    setState({ status: user ? "signed_in" : "signed_out", user });
+  }, []);
 
   useEffect(() => {
-    if (!firebaseConfigured) return;
-    const auth = getClientAuth();
-    getRedirectResult(auth).catch((e) => setError(friendlyAuthError(e)));
-    return onIdTokenChanged(auth, async (u) => {
-      setUser(u);
-      if (!u) {
-        setIsAdmin(false);
-        setStatus("signed_out");
-        return;
-      }
-      try {
-        const token = await u.getIdTokenResult();
-        setIsAdmin(token.claims.admin === true);
-      } catch {
-        setIsAdmin(false);
-      }
-      setStatus(isVerified(u) ? "signed_in" : "unverified");
-    });
-  }, []);
+    let live = true;
+    setSignedOutHandler(() => set(null));
+    const known = remembered();
+    // Open right away with the remembered account; the server confirms it below.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (known) setState({ status: "signed_in", user: known });
+    fetch("/api/auth/me", { cache: "no-store" })
+      .then(async (res) => {
+        if (!live) return;
+        if (res.ok) set((await res.json()) as User);
+        else if (res.status === 401 || res.status === 403) set(null);
+        else if (!known) set(null);
+      })
+      .catch(() => {
+        if (live && !known) set(null);
+      });
+    return () => {
+      live = false;
+    };
+  }, [set]);
 
-  const run = useCallback(async (fn: () => Promise<unknown>): Promise<boolean> => {
-    setError(null);
-    try {
-      await fn();
-      return true;
-    } catch (e) {
-      setError(friendlyAuthError(e));
-      return false;
-    }
-  }, []);
-
-  const signInWithGoogle = useCallback(async () => {
-    setError(null);
-    const auth = getClientAuth();
-    const provider = new GoogleAuthProvider();
-    provider.setCustomParameters({ prompt: "select_account" });
-    const standalone = window.matchMedia("(display-mode: standalone)").matches;
-    try {
-      // Installed PWAs (especially iOS) handle popups poorly; use redirect there.
-      if (standalone) await signInWithRedirect(auth, provider);
-      else await signInWithPopup(auth, provider);
-    } catch (e) {
-      const code = (e as { code?: string }).code;
-      if (code === "auth/popup-blocked" || code === "auth/operation-not-supported-in-this-environment") {
-        await signInWithRedirect(auth, provider);
-        return;
-      }
-      if (code !== "auth/popup-closed-by-user" && code !== "auth/cancelled-popup-request") setError(friendlyAuthError(e));
-    }
-  }, []);
-
-  const signInWithEmail = useCallback((email: string, password: string) => run(() => signInWithEmailAndPassword(getClientAuth(), email.trim(), password)), [run]);
-
-  const signUpWithEmail = useCallback(
-    (email: string, password: string, alias: string) =>
-      run(async () => {
-        if (password.length < 8) throw { code: "auth/weak-password" };
-        const cred = await createUserWithEmailAndPassword(getClientAuth(), email.trim(), password);
-        if (alias.trim()) await updateProfile(cred.user, { displayName: alias.trim().slice(0, 40) });
-        await sendEmailVerification(cred.user, { url: `${window.location.origin}/` });
-      }),
-    [run],
-  );
-
-  const resetPassword = useCallback(
-    (email: string) => run(() => sendPasswordResetEmail(getClientAuth(), email.trim(), { url: `${window.location.origin}/login` })),
-    [run],
-  );
-
-  const resendVerification = useCallback(
-    () =>
-      run(async () => {
-        const u = getClientAuth().currentUser;
-        if (u) await sendEmailVerification(u, { url: `${window.location.origin}/` });
-      }),
-    [run],
-  );
-
-  const refreshUser = useCallback(async () => {
-    const u = getClientAuth().currentUser;
-    if (!u) return;
-    await u.reload();
-    // Force a fresh token so Firestore rules see email_verified = true.
-    await u.getIdToken(true);
-    setUser(getClientAuth().currentUser);
-    setStatus(isVerified(u) ? "signed_in" : "unverified");
-  }, []);
+  // A full page load on purpose: the route answers with a redirect to Google.
+  // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+  const signInWithGoogle = useCallback(() => window.location.assign("/api/auth/google"), []);
 
   const signOut = useCallback(async () => {
-    await fbSignOut(getClientAuth());
-  }, []);
+    await closeLocalDb();
+    await fetch("/api/auth/logout", { method: "POST" }).catch(() => {});
+    set(null);
+  }, [set]);
 
-  const value = useMemo(
-    () => ({
-      status,
-      user,
-      isAdmin,
-      error,
-      clearError: () => setError(null),
-      signInWithGoogle,
-      signInWithEmail,
-      signUpWithEmail,
-      resetPassword,
-      resendVerification,
-      refreshUser,
-      signOut,
-    }),
-    [status, user, isAdmin, error, signInWithGoogle, signInWithEmail, signUpWithEmail, resetPassword, resendVerification, refreshUser, signOut],
-  );
+  const forgetAccount = useCallback(async () => {
+    await closeLocalDb({ deleteAll: true });
+    set(null);
+  }, [set]);
+
+  const value = useMemo(() => ({ ...state, isAdmin: !!state.user?.admin, signInWithGoogle, signOut, forgetAccount }), [state, signInWithGoogle, signOut, forgetAccount]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 
@@ -185,11 +102,16 @@ export function useAuth(): AuthCtx {
   return v;
 }
 
-/** Fetch helper for our API routes: attaches the Firebase ID token. */
-export async function authedFetch(user: User, input: string, init: RequestInit = {}): Promise<Response> {
-  const token = await user.getIdToken();
-  return fetch(input, {
-    ...init,
-    headers: { ...(init.headers ?? {}), Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-  });
+/**
+ * Fetch helper for our API routes (the session cookie goes along by itself).
+ * Pending changes are sent first so the server works with up-to-date data, and
+ * what it changed is brought back afterwards.
+ */
+export async function authedFetch(input: string, init: RequestInit = {}): Promise<Response> {
+  const writes = (init.method ?? "GET") !== "GET";
+  if (writes) await syncNow();
+  const res = await fetch(input, { ...init, headers: { ...(init.headers ?? {}), "Content-Type": "application/json" } });
+  // Streams (the chat) sync by themselves when they end.
+  if (writes && !res.headers.get("content-type")?.includes("ndjson")) await syncNow();
+  return res;
 }

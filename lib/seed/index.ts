@@ -1,6 +1,5 @@
 // The validated seed, importable on server and client (bundled JSON).
-// Firestore `catalog/*` is the runtime source of truth; this bundle is the
-// offline fallback and what the seed script uploads.
+// The server sends it to the app through /api/catalog, which caches it for offline use.
 import raw from "@/data/seed/rutinas_seed.json";
 import { SeedSchema, type Seed } from "./schema";
 

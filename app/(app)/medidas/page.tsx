@@ -48,7 +48,7 @@ export default function MeasurementsPage() {
       toast("Revisa los valores: parecen fuera de rango.", "error");
       return;
     }
-    const id = newId(data.uid, "bodyMetrics");
+    const id = newId();
     putDoc(data.uid, "bodyMetrics", id, { ts: new Date(when).getTime(), weightKg: w, waistCm: wa, chestCm: c, armCm: a, notes: "" });
     setWeight("");
     setWaist("");

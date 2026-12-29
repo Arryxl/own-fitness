@@ -63,7 +63,7 @@ export default function TodayPage() {
 
   function start(s = session) {
     if (active) return router.push("/entrenar");
-    const id = newId(data.uid, "workouts");
+    const id = newId();
     const w = buildWorkout({ id, date: today, plan, session: s, exercises: data.exerciseMap, addOns: data.addOns, workouts, records: data.records });
     putDoc(data.uid, "workouts", id, w);
     router.push("/entrenar");

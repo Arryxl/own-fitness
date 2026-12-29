@@ -1,0 +1,7 @@
+[Unit]
+Description=Back up the IronLog database
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /opt/ironlog/app/deploy/backup.sh

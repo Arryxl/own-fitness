@@ -42,9 +42,6 @@ next-env.d.ts
 
 # private local material (personal data, reference images)
 /_private/
-.firebase/
-firebase-debug.log*
-firestore-debug.log*
 ui-debug.log*
 /test-results/
 /playwright-report/
@@ -58,3 +55,8 @@ service-account*.json
 # deep research working files
 /research_notes/
 /reports/
+
+# local database
+/.data/
+firestore-debug.log*
+firebase-debug.log*

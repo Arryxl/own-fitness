@@ -25,7 +25,7 @@ Responde solo JSON con el esquema indicado, en español.`;
 
 export async function POST(req: Request) {
   try {
-    const ctx = await prepareAiRoute(req, "menu");
+    const ctx = await prepareAiRoute(req);
     const parsed = Body.safeParse(ctx.body);
     if (!parsed.success) return Response.json({ error: "Solicitud inválida" }, { status: 400 });
     const [profile, foods, metrics] = await Promise.all([ctx.data.profile(), ctx.data.foods(), ctx.data.bodyMetrics()]);

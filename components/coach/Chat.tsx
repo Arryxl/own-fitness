@@ -2,15 +2,13 @@
 
 import clsx from "clsx";
 import { ArrowUp, Loader2, Sparkles, Wrench } from "lucide-react";
-import { collection, limitToLast, onSnapshot, orderBy, query } from "firebase/firestore";
 import { useEffect, useRef, useState } from "react";
 import { authedFetch, useAuth } from "@/components/providers/AuthProvider";
-import { useData } from "@/components/providers/DataProvider";
+import { useChatMessages } from "@/components/providers/DataProvider";
 import { useOnline } from "@/components/AppShell";
 import { todayISO } from "@/lib/analytics/dates";
 import { useAiEnabled } from "@/lib/hooks/useAi";
-import { getDb } from "@/lib/firebase/client";
-import type { ChatMessage } from "@/lib/types";
+import { syncNow } from "@/lib/db/client";
 import { RichText } from "./RichText";
 
 const SUGGESTIONS = [
@@ -20,15 +18,6 @@ const SUGGESTIONS = [
   "Dame ideas de comida barata con mucha proteína",
   "¿Cuánta proteína debería comer?",
 ];
-
-function useMessages(uid: string, chatId: string) {
-  const [msgs, setMsgs] = useState<ChatMessage[]>([]);
-  useEffect(() => {
-    const q = query(collection(getDb(), "users", uid, "aiChats", chatId, "messages"), orderBy("ts", "asc"), limitToLast(60));
-    return onSnapshot(q, (s) => setMsgs(s.docs.map((d) => ({ ...(d.data() as ChatMessage), id: d.id }))));
-  }, [uid, chatId]);
-  return msgs;
-}
 
 /** What the screen around the chat tells the coach (sent with each message, never stored). */
 export interface ChatContext {
@@ -55,9 +44,8 @@ export function Chat({
   embedded?: boolean;
 }) {
   const { user } = useAuth();
-  const data = useData();
   const online = useOnline();
-  const messages = useMessages(data.uid, chatId);
+  const messages = useChatMessages(chatId);
   const [input, setInput] = useState("");
   const [pending, setPending] = useState<{ question: string; text: string; tools: string[]; error?: string; done?: boolean; lastId: string | null } | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
@@ -86,7 +74,7 @@ export function Chat({
     setInput("");
     setPending({ question: q, text: "", tools: [], lastId: messages.at(-1)?.id ?? null });
     try {
-      const res = await authedFetch(user, "/api/ai/chat", { method: "POST", body: JSON.stringify({ message: q, chatId, today: todayISO(), ...context }) });
+      const res = await authedFetch("/api/ai/chat", { method: "POST", body: JSON.stringify({ message: q, chatId, today: todayISO(), ...context }) });
       if (!res.ok || !res.body) {
         const body = await res.json().catch(() => ({}));
         throw new Error((body as { error?: string }).error ?? "No se pudo contactar al coach.");
@@ -105,18 +93,22 @@ export function Chat({
           const ev = JSON.parse(line) as { type: string; text?: string; label?: string; message?: string };
           if (ev.type === "text") setPending((p) => p && { ...p, text: p.text + (ev.text ?? "") });
           else if (ev.type === "tool") setPending((p) => p && { ...p, tools: [...p.tools, ev.label ?? ""] });
-          else if (ev.type === "proposal") onProposal();
+          else if (ev.type === "proposal") {
+            void syncNow();
+            onProposal();
+          }
           else if (ev.type === "error") setPending((p) => p && { ...p, error: ev.message });
         }
       }
-      // The server saved both messages; keep the bubble until the listener shows them.
+      // The server saved both messages: bring them, then replace the bubble.
+      await syncNow();
       setPending((p) => p && { ...p, done: true });
     } catch (e) {
       setPending((p) => p && { ...p, error: (e as Error).message });
     }
   }
 
-  // Hide the streaming bubble once the saved messages arrive through the listener.
+  // Hide the streaming bubble once the saved messages arrive.
   const visiblePending = pending && !(pending.done && !pending.error && messages.at(-1)?.role === "model" && messages.at(-1)?.id !== pending.lastId) ? pending : null;
   const ai = useAiEnabled();
   const disabled = !ai.enabled || !online;

@@ -1,13 +1,10 @@
 import type { NextConfig } from "next";
 
-const firebaseProjectId = process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID;
-
 const securityHeaders = [
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "X-Frame-Options", value: "DENY" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-  // Google Sign-In uses a popup; this keeps window.opener working for it.
-  { key: "Cross-Origin-Opener-Policy", value: "same-origin-allow-popups" },
+  { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
   { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
   {
     key: "Permissions-Policy",
@@ -39,9 +36,7 @@ const nextConfig: NextConfig = {
   },
   async headers() {
     return [
-      // Not on /__/*: the Firebase auth iframe is embedded by our own pages, and
-      // X-Frame-Options DENY there stalls sign-in (mobile browsers wait on it).
-      { source: "/:path((?!__/).*)", headers: securityHeaders },
+      { source: "/:path*", headers: securityHeaders },
       {
         source: "/sw.js",
         headers: [
@@ -49,22 +44,6 @@ const nextConfig: NextConfig = {
           { key: "Cache-Control", value: "no-cache, no-store, must-revalidate" },
           { key: "Content-Security-Policy", value: "default-src 'self'; script-src 'self'" },
         ],
-      },
-    ];
-  },
-  // Serve the Firebase auth helper from our own domain so redirect sign-in
-  // works in browsers that partition third-party storage (Safari, iOS PWA).
-  async rewrites() {
-    if (!firebaseProjectId) return [];
-    return [
-      {
-        source: "/__/auth/:path*",
-        destination: `https://${firebaseProjectId}.firebaseapp.com/__/auth/:path*`,
-      },
-      // The auth handler page also loads the web config from /__/firebase/init.json.
-      {
-        source: "/__/firebase/:path*",
-        destination: `https://${firebaseProjectId}.firebaseapp.com/__/firebase/:path*`,
       },
     ];
   },

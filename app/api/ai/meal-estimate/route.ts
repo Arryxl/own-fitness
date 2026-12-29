@@ -16,7 +16,7 @@ Responde solo JSON con el esquema indicado.`;
 
 export async function POST(req: Request) {
   try {
-    const ctx = await prepareAiRoute(req, "meal");
+    const ctx = await prepareAiRoute(req);
     const parsed = Body.safeParse(ctx.body);
     if (!parsed.success) return Response.json({ error: "Describe la comida (2-600 caracteres)." }, { status: 400 });
     const foods = (await ctx.data.foods())

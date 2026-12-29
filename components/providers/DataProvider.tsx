@@ -1,16 +1,18 @@
 "use client";
 
-import { collection, doc, limit, onSnapshot, orderBy, query, where, type QueryConstraint } from "firebase/firestore";
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { addDays, todayISO } from "@/lib/analytics/dates";
 import { mergeExercises, mergeFoods } from "@/lib/catalog";
-import { getDb } from "@/lib/firebase/client";
+import { openLocalDb } from "@/lib/db/client";
+import type { LocalDb } from "@/lib/db/local";
+import { PROFILE_COL, chatCollection } from "@/lib/db/ops";
 import type { AddOn, ProgramTemplate, RecommendationRule } from "@/lib/seed/schema";
 import type {
   Activity,
   AiReport,
   BodyMetric,
   CatalogExercise,
+  ChatMessage,
   Exercise,
   ExerciseOverride,
   Food,
@@ -24,12 +26,6 @@ import type {
 } from "@/lib/types";
 import { useAuth } from "./AuthProvider";
 
-interface ColState<T> {
-  data: T[];
-  ready: boolean;
-  pending: boolean;
-}
-
 export interface Catalog {
   exercises: CatalogExercise[];
   templates: ProgramTemplate[];
@@ -42,7 +38,7 @@ export interface Catalog {
 export interface AppData {
   uid: string;
   profile: Profile | null;
-  /** "missing" only once the server confirms there is no profile (never from an empty offline cache). */
+  /** "missing" only once the server confirms there is no profile (never from an empty device). */
   profileState: "loading" | "missing" | "ready";
   catalog: Catalog;
   exercises: Exercise[];
@@ -68,50 +64,33 @@ export interface AppData {
 
 const Ctx = createContext<AppData | null>(null);
 
-function useCol<T>(uid: string | null, name: string, constraints: QueryConstraint[], idField = "id"): ColState<T> {
-  const [state, setState] = useState<ColState<T>>({ data: [], ready: false, pending: false });
-  // Constraints are built once per mount (dates computed at mount time).
-  const key = `${uid}/${name}`;
-  useEffect(() => {
-    if (!uid) return;
-    const q = query(collection(getDb(), "users", uid, name), ...constraints);
-    return onSnapshot(
-      q,
-      { includeMetadataChanges: true },
-      (snap) =>
-        setState({
-          data: snap.docs.map((d) => ({ ...(d.data() as object), [idField]: d.id }) as T),
-          ready: true,
-          pending: snap.metadata.hasPendingWrites,
-        }),
-      (err) => {
-        console.error(name, err.code);
-        setState((s) => ({ ...s, ready: true }));
-      },
-    );
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key]);
-  return state;
+const DbCtx = createContext<LocalDb | null>(null);
+const NO_DOCS: never[] = [];
+const noSubscription = () => () => {};
+
+/** A collection of the user's data on this device; the array only changes when its content does. */
+function useList<T>(db: LocalDb | null, col: string): T[] {
+  return useSyncExternalStore(
+    db?.subscribe ?? noSubscription,
+    () => (db ? (db.list(col) as unknown as T[]) : NO_DOCS),
+    () => NO_DOCS,
+  );
 }
 
-/** One document per catalog section: the whole catalog costs ~5 reads (cached offline afterwards). */
-function useCatalogDoc<T>(enabled: boolean, id: string): { items: T[]; ready: boolean; extra: Record<string, unknown> } {
-  const [state, setState] = useState<{ items: T[]; ready: boolean; extra: Record<string, unknown> }>({ items: [], ready: false, extra: {} });
-  useEffect(() => {
-    if (!enabled) return;
-    return onSnapshot(
-      doc(getDb(), "catalog", id),
-      (snap) => {
-        const d = snap.data() ?? {};
-        setState({ items: (d.items as T[]) ?? [], ready: snap.exists() || !snap.metadata.fromCache, extra: d });
-      },
-      (err) => {
-        console.error("catalog", id, err.code);
-        setState((s) => ({ ...s, ready: true }));
-      },
-    );
-  }, [enabled, id]);
-  return state;
+/** Documents from `since` on, oldest first. */
+function useRecent<T, K extends keyof T>(list: T[], key: K, since: T[K]): T[] {
+  return useMemo(() => list.filter((d) => d[key] >= since).sort((a, b) => (a[key] < b[key] ? -1 : a[key] > b[key] ? 1 : 0)), [list, key, since]);
+}
+
+const newestFirst = (a: { createdAt: number }, b: { createdAt: number }) => b.createdAt - a.createdAt;
+
+export function useUserList<T>(col: string): T[] {
+  return useList<T>(useContext(DbCtx), col);
+}
+
+export function useChatMessages(chatId: string): ChatMessage[] {
+  const all = useUserList<ChatMessage>(chatCollection(chatId));
+  return useMemo(() => [...all].sort((a, b) => a.ts - b.ts).slice(-60), [all]);
 }
 
 export function DataProvider({ children }: { children: ReactNode }) {
@@ -122,76 +101,82 @@ export function DataProvider({ children }: { children: ReactNode }) {
     return { workouts: addDays(today, -400), activity: addDays(today, -180), meals: addDays(today, -90), metricsTs: Date.now() - 730 * 86400000 };
   });
 
-  const [profile, setProfile] = useState<{ data: Profile | null; state: AppData["profileState"]; pending: boolean }>({ data: null, state: "loading", pending: false });
+  const [opened, setOpened] = useState<LocalDb | null>(null);
   useEffect(() => {
     if (!uid) return;
-    return onSnapshot(doc(getDb(), "users", uid), { includeMetadataChanges: true }, (snap) => {
-      if (snap.exists()) setProfile({ data: snap.data() as Profile, state: "ready", pending: snap.metadata.hasPendingWrites });
-      else if (!snap.metadata.fromCache) setProfile({ data: null, state: "missing", pending: false });
-    });
+    let live = true;
+    void openLocalDb(uid).then((d) => live && setOpened(d));
+    return () => {
+      live = false;
+    };
   }, [uid]);
+  const db = opened?.uid === uid ? opened : null;
+  // Re-render on any change (pending count, first sync, catalog).
+  const version = useSyncExternalStore(db?.subscribe ?? noSubscription, () => db?.version ?? 0, () => 0);
 
-  const country = profile.data?.country === "CO" ? "CO" : "DEFAULT";
-  const catExercises = useCatalogDoc<CatalogExercise>(!!uid, "exercises");
-  const catTemplates = useCatalogDoc<ProgramTemplate>(!!uid, "programTemplates");
-  const catAddOns = useCatalogDoc<AddOn>(!!uid, "addOns");
-  const catMeta = useCatalogDoc<never>(!!uid, "meta");
-  const catFoods = useCatalogDoc<Food>(!!uid && profile.state !== "loading", `foods_${country}`);
+  const profile = (useList<Profile>(db, PROFILE_COL)[0] as Profile | undefined) ?? null;
+  const overrides = useList<ExerciseOverride>(db, "exerciseOverrides");
+  const plans = useList<Plan>(db, "plans");
+  const recordDocs = useList<Omit<PersonalRecord, "exerciseId"> & { id: string }>(db, "personalRecords");
+  const workouts = useRecent(useList<Workout>(db, "workouts"), "date", since.workouts);
+  const bodyMetrics = useRecent(useList<BodyMetric>(db, "bodyMetrics"), "ts", since.metricsTs);
+  const activity = useRecent(useList<Activity>(db, "activity"), "date", since.activity);
+  const meals = useRecent(useList<Meal>(db, "meals"), "date", since.meals);
+  const userFoods = useList<Food>(db, "foods");
+  const allReports = useList<AiReport>(db, "aiReports");
+  const allProposals = useList<PlanChangeProposal>(db, "proposals");
+  const allMemories = useList<Memory>(db, "memories");
 
-  const overrides = useCol<ExerciseOverride>(uid, "exerciseOverrides", []);
-  const plans = useCol<Plan>(uid, "plans", []);
-  const records = useCol<PersonalRecord>(uid, "personalRecords", [], "exerciseId");
-  const workouts = useCol<Workout>(uid, "workouts", [where("date", ">=", since.workouts), orderBy("date", "asc")]);
-  const bodyMetrics = useCol<BodyMetric>(uid, "bodyMetrics", [where("ts", ">=", since.metricsTs), orderBy("ts", "asc")]);
-  const activity = useCol<Activity>(uid, "activity", [where("date", ">=", since.activity), orderBy("date", "asc")]);
-  const meals = useCol<Meal>(uid, "meals", [where("date", ">=", since.meals), orderBy("date", "asc")]);
-  const userFoods = useCol<Food>(uid, "foods", []);
-  const reports = useCol<AiReport>(uid, "aiReports", [orderBy("createdAt", "desc"), limit(12)]);
-  const proposals = useCol<PlanChangeProposal>(uid, "proposals", [where("status", "==", "pending")]);
-  const pendingMemories = useCol<Memory>(uid, "memories", [where("status", "==", "pending")]);
+  // Read during render; `version` makes the memo below notice when they move.
+  const synced = db?.synced ?? false;
+  const pending = db?.pending ?? 0;
+  const cat = db?.catalog ?? null;
 
   const value = useMemo<AppData | null>(() => {
+    void version;
     if (!uid) return null;
-    const p = profile.data;
-    const exercises = mergeExercises(catExercises.items, overrides.data, { units: p?.units ?? "mixed", unavailableEquipment: p?.unavailableEquipment ?? [] });
-    const activePlan = plans.data.find((x) => x.id === p?.activePlanId) ?? null;
+    const p = profile;
     const catalog: Catalog = {
-      exercises: catExercises.items,
-      templates: catTemplates.items,
-      addOns: catAddOns.items,
-      rules: (catMeta.extra.recommendationRules as RecommendationRule[]) ?? [],
-      foods: catFoods.items,
-      ready: catExercises.ready && catTemplates.ready && catAddOns.ready && catMeta.ready,
+      exercises: cat?.exercises ?? [],
+      templates: cat?.templates ?? [],
+      addOns: cat?.addOns ?? [],
+      rules: cat?.rules ?? [],
+      foods: cat?.foods[p?.country === "CO" ? "CO" : "DEFAULT"] ?? [],
+      ready: !!cat,
     };
-    const ready = profile.state !== "loading" && catalog.ready && plans.ready && workouts.ready && overrides.ready;
+    const exercises = mergeExercises(catalog.exercises, overrides, { units: p?.units ?? "mixed", unavailableEquipment: p?.unavailableEquipment ?? [] });
     return {
       uid,
       profile: p,
-      profileState: profile.state,
+      profileState: p ? "ready" : synced ? "missing" : "loading",
       catalog,
       exercises,
       exerciseMap: new Map(exercises.map((e) => [e.id, e])),
-      overrides: new Map(overrides.data.map((o) => [o.id, o])),
-      templates: catTemplates.items,
-      addOns: catAddOns.items,
-      plans: plans.data,
-      activePlan,
-      records: new Map(records.data.map((r) => [r.exerciseId, r])),
-      workouts: workouts.data,
-      bodyMetrics: bodyMetrics.data,
-      activity: activity.data,
-      meals: meals.data,
-      foods: mergeFoods(catFoods.items, userFoods.data),
-      userFoods: new Map(userFoods.data.map((f) => [f.id, f])),
-      reports: reports.data,
-      proposals: proposals.data,
-      pendingMemories: pendingMemories.data,
-      ready,
-      hasPendingWrites: profile.pending || workouts.pending || bodyMetrics.pending || meals.pending || activity.pending,
+      overrides: new Map(overrides.map((o) => [o.id, o])),
+      templates: catalog.templates,
+      addOns: catalog.addOns,
+      plans,
+      activePlan: plans.find((x) => x.id === p?.activePlanId) ?? null,
+      records: new Map(recordDocs.map(({ id, ...r }) => [id, { ...r, exerciseId: id } as PersonalRecord])),
+      workouts,
+      bodyMetrics,
+      activity,
+      meals,
+      foods: mergeFoods(catalog.foods, userFoods),
+      userFoods: new Map(userFoods.map((f) => [f.id, f])),
+      reports: [...allReports].sort(newestFirst).slice(0, 12),
+      proposals: allProposals.filter((x) => x.status === "pending"),
+      pendingMemories: allMemories.filter((x) => x.status === "pending"),
+      ready: synced && catalog.ready,
+      hasPendingWrites: pending > 0,
     };
-  }, [uid, profile, catExercises, catTemplates, catAddOns, catMeta, catFoods, overrides, plans, records, workouts, bodyMetrics, activity, meals, userFoods, reports, proposals, pendingMemories]);
+  }, [uid, version, profile, synced, pending, cat, overrides, plans, recordDocs, workouts, bodyMetrics, activity, meals, userFoods, allReports, allProposals, allMemories]);
 
-  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+  return (
+    <DbCtx.Provider value={db}>
+      <Ctx.Provider value={value}>{children}</Ctx.Provider>
+    </DbCtx.Provider>
+  );
 }
 
 export function useData(): AppData {

@@ -1,11 +1,11 @@
 /* IronLog service worker: makes the app shell available offline.
- * Data offline is handled by Firestore's IndexedDB cache, not here.
+ * Data offline is handled by lib/db (IndexedDB), not here.
  *  - HTML / RSC navigations: network-first, fall back to cache.
  *  - /_next/static (content-hashed): cache-first.
  *  - /exercises/*.jpg (demo photos): cache-first in their own cache, as they are viewed.
- *  - /api/* and cross-origin requests (Firestore, Google): never cached.
+ *  - /api/* and cross-origin requests: never cached.
  */
-const VERSION = "v3";
+const VERSION = "v4";
 const PAGES = `ironlog-pages-${VERSION}`;
 const STATIC = `ironlog-static-${VERSION}`;
 const MEDIA = `ironlog-media-${VERSION}`;
@@ -82,7 +82,7 @@ self.addEventListener("fetch", (event) => {
   if (request.method !== "GET") return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
-  if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/__/")) return;
+  if (url.pathname.startsWith("/api/")) return;
 
   if (url.pathname.startsWith("/_next/static/") || url.pathname.startsWith("/icons/")) {
     event.respondWith(cacheFirst(request));

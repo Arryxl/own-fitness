@@ -6,9 +6,11 @@ import { coachPromptFor } from "@/lib/ai/prompts/summary";
 import { recordTokens } from "@/lib/ai/rate-limit";
 import { callArgs, type ToolCall } from "@/lib/ai/toolCalls";
 import { TOOL_LABELS, runTool, toolDeclarations } from "@/lib/ai/tools";
-import { adminDb } from "@/lib/firebase/admin";
 import { WEEKDAY_LONG } from "@/lib/format";
+import { chatCollection } from "@/lib/db/ops";
 import { prepareAiRoute, toErrorResponse } from "@/lib/server/aiRoute";
+import { listDocs, putDoc } from "@/lib/server/store";
+import type { ChatMessage } from "@/lib/types";
 
 export const maxDuration = 60;
 
@@ -52,7 +54,7 @@ interface StreamEvent {
 export async function POST(req: Request) {
   let ctx;
   try {
-    ctx = await prepareAiRoute(req, "chat");
+    ctx = await prepareAiRoute(req);
   } catch (e) {
     return toErrorResponse(e);
   }
@@ -62,15 +64,16 @@ export async function POST(req: Request) {
   const { user, data, today } = ctx;
   const deadline = Date.now() + AI_DEADLINE_MS;
 
-  const chatRef = adminDb().doc(`users/${user.uid}/aiChats/${chatId}`);
-  const [historySnap, system] = await Promise.all([chatRef.collection("messages").orderBy("ts", "desc").limit(HISTORY_MESSAGES).get(), coachPromptFor(data)]);
+  const messages = chatCollection(chatId);
+  const save = (m: Record<string, unknown>) => putDoc(user.uid, messages, m);
+  const system = await coachPromptFor(data);
   void today;
 
-  // Our own chat history (Firestore) is replayed as plain text turns; Gemini's
+  // Our own chat history is replayed as plain text turns; Gemini's
   // stored interactions are only used to chain tool calls within this request.
-  const history: Step[] = historySnap.docs
-    .reverse()
-    .map((d) => d.data())
+  const history: Step[] = listDocs<ChatMessage>(user.uid, messages)
+    .sort((a, b) => a.ts - b.ts)
+    .slice(-HISTORY_MESSAGES)
     .filter((m) => typeof m.text === "string" && m.text)
     .map((m) => (m.role === "user" ? { type: "user_input", content: [{ type: "text", text: m.text }] } : { type: "model_output", content: [{ type: "text", text: m.text }] }));
   const tools = toolDeclarations();
@@ -195,11 +198,8 @@ export async function POST(req: Request) {
           send({ type: "text", text });
         }
         const now = Date.now();
-        const batch = adminDb().batch();
-        batch.set(chatRef, { updatedAt: now, title: message.slice(0, 60) }, { merge: true });
-        batch.set(chatRef.collection("messages").doc(), { role: "user", text: message, ts: now - 1, toolCalls: [] });
-        batch.set(chatRef.collection("messages").doc(), { role: "model", text, ts: now, toolCalls: [...new Set(toolsUsed)], model, prompt: COACH_PROMPT_VERSION });
-        await batch.commit();
+        save({ role: "user", text: message, ts: now - 1, toolCalls: [] });
+        save({ role: "model", text, ts: now, toolCalls: [...new Set(toolsUsed)], model, prompt: COACH_PROMPT_VERSION });
         await recordTokens(user.uid, tokens);
         send({ type: "done" });
       } catch (e) {
@@ -210,10 +210,8 @@ export async function POST(req: Request) {
         if (text.trim()) {
           // Keep what was already said so nothing is lost.
           const now = Date.now();
-          await Promise.all([
-            chatRef.collection("messages").add({ role: "user", text: message, ts: now - 1, toolCalls: [] }),
-            chatRef.collection("messages").add({ role: "model", text: `${text}\n\n_(respuesta interrumpida)_`, ts: now, toolCalls: toolsUsed }),
-          ]).catch(() => {});
+          save({ role: "user", text: message, ts: now - 1, toolCalls: [] });
+          save({ role: "model", text: `${text}\n\n_(respuesta interrumpida)_`, ts: now, toolCalls: toolsUsed });
         }
       } finally {
         controller.close();

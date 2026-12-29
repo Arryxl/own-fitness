@@ -3,8 +3,7 @@
 import { FileJson, FileSpreadsheet, Loader2, LogOut, Pencil, ShieldCheck, Trash2, Upload, UserCog } from "lucide-react";
 import Link from "next/link";
 import { useRef, useState } from "react";
-import { authedFetch, useAuth } from "@/components/providers/AuthProvider";
-import { markAccountDeleted, unmarkAccountDeleted } from "@/lib/accountDeletion";
+import { useAuth } from "@/components/providers/AuthProvider";
 import { useData } from "@/components/providers/DataProvider";
 import { useToast } from "@/components/providers/ToastProvider";
 import { Button, Card, CardHeader, Field, Input, LinkButton, PageHeader, Segmented, Select, Sheet, Toggle, parseNum } from "@/components/ui";
@@ -232,7 +231,7 @@ export default function SettingsPage() {
 }
 
 function DeleteAccountSheet({ onClose }: { onClose: () => void }) {
-  const { user, signOut } = useAuth();
+  const { user, forgetAccount } = useAuth();
   const [confirm, setConfirm] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -242,22 +241,17 @@ function DeleteAccountSheet({ onClose }: { onClose: () => void }) {
     setBusy(true);
     setError(null);
     try {
-      // A fresh token proves a recent sign-in (the server checks auth_time).
-      await user.getIdToken(true);
-      markAccountDeleted(user.uid);
-      const res = await authedFetch(user, "/api/account/delete", { method: "POST", body: JSON.stringify({ confirm }) });
+      const res = await fetch("/api/account/delete", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ confirm }) });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error((body as { error?: string }).error ?? "No se pudo borrar la cuenta");
+      await forgetAccount();
       try {
         localStorage.clear();
       } catch {
         /* ignore */
       }
-      markAccountDeleted(user.uid);
-      await signOut().catch(() => {});
       window.location.replace("/login");
     } catch (e) {
-      unmarkAccountDeleted();
       setError((e as Error).message);
       setBusy(false);
     }

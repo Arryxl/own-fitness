@@ -1,25 +1,13 @@
 import { expect, test, type Page } from "@playwright/test";
+import { signInAs } from "./helpers";
 
 // "Mi semana": extra blocks by hand and through the coach (fake AI running the
-// real propose_week_block tool against the emulator). Set SCREENSHOTS_DIR to
+// real propose_week_block tool against the real database). Set SCREENSHOTS_DIR to
 // also save screenshots of each step.
 const dir = process.env.SCREENSHOTS_DIR;
 
 async function signUpWithPlan(page: Page) {
-  const email = `semana-${Date.now()}@example.com`;
-  await page.goto("/login");
-  await page.getByRole("tab", { name: "Crear cuenta" }).click();
-  await page.getByLabel("Nombre o alias").fill("Juan");
-  await page.getByLabel("Correo").fill(email);
-  await page.getByLabel("Contraseña").fill("contraseña-segura-123");
-  await page.getByRole("button", { name: "Crear cuenta", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Verifica tu correo" })).toBeVisible();
-  const codes = (await (await fetch("http://127.0.0.1:9099/emulator/v1/projects/demo-ironlog/oobCodes")).json()).oobCodes as {
-    email: string;
-    oobLink: string;
-  }[];
-  await fetch(codes.reverse().find((c) => c.email === email)!.oobLink);
-  await page.getByRole("button", { name: "Ya lo verifiqué" }).click();
+  await signInAs(page, "Juan");
   await page.getByLabel("Entiendo y acepto el aviso de salud.").check();
   await page.getByRole("checkbox", { name: /política de privacidad/ }).check();
   const next = () => page.getByRole("button", { name: /Siguiente|Ver rutinas recomendadas/ }).click();

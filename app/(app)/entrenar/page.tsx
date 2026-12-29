@@ -24,7 +24,7 @@ export default function TrainPage() {
   const todaysExtras = extrasForDate(plan, today).map((s) => s.key);
 
   function start(session: PlanSession | null) {
-    const id = newId(data.uid, "workouts");
+    const id = newId();
     putDoc(data.uid, "workouts", id, buildWorkout({ id, date: today, plan, session, exercises: data.exerciseMap, addOns: data.addOns, workouts: data.workouts, records: data.records }));
   }
 

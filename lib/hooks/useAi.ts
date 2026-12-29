@@ -24,7 +24,7 @@ export function useAiPost() {
     async <T>(path: string, body: Record<string, unknown>): Promise<T> => {
       if (!user) throw new AiClientError("Inicia sesión de nuevo.");
       if (!navigator.onLine) throw new AiClientError("Sin conexión: la IA necesita internet. Tus datos se guardan igual.");
-      const res = await authedFetch(user, path, { method: "POST", body: JSON.stringify({ ...body, today: todayISO() }) });
+      const res = await authedFetch(path, { method: "POST", body: JSON.stringify({ ...body, today: todayISO() }) });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new AiClientError((json as { error?: string }).error ?? "Error de la IA");
       return json as T;

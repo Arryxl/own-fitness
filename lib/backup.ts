@@ -1,26 +1,11 @@
 // Export / import of all user data (JSON backup + CSV for spreadsheets).
-import { collection, doc, getDoc, getDocs } from "firebase/firestore";
-import { getDb } from "@/lib/firebase/client";
+import { localDb, syncNow } from "@/lib/db/client";
+import { CLIENT_COLLECTIONS, PROFILE_COL } from "@/lib/db/ops";
 import { tsToISODate } from "@/lib/analytics/dates";
 import type { BodyMetric, Exercise, Meal, Workout, Activity } from "@/lib/types";
 import { batchPut, type UserCollection } from "./db/write";
 
-export const BACKUP_COLLECTIONS: UserCollection[] = [
-  "exerciseOverrides",
-  "personalRecords",
-  "plans",
-  "workouts",
-  "bodyMetrics",
-  "activity",
-  "meals",
-  "foods",
-  "weeklyStats",
-  "weekPlans",
-  "aiReports",
-  "aiMenus",
-  "memories",
-  "proposals",
-];
+export const BACKUP_COLLECTIONS: readonly UserCollection[] = CLIENT_COLLECTIONS;
 
 export interface Backup {
   app: "ironlog";
@@ -38,19 +23,13 @@ function clean(d: Record<string, unknown>): Record<string, unknown> {
 }
 
 export async function exportAll(uid: string): Promise<Backup> {
+  await syncNow();
+  const db = localDb(uid);
   const collections: Backup["collections"] = {};
-  let profile: Record<string, unknown> | null;
-  {
-    const db = getDb();
-    profile = ((await getDoc(doc(db, "users", uid))).data() as Record<string, unknown>) ?? null;
-    await Promise.all(
-      BACKUP_COLLECTIONS.map(async (c) => {
-        const snap = await getDocs(collection(db, "users", uid, c));
-        collections[c] = snap.docs.map((d) => clean({ ...d.data(), id: d.id }));
-      }),
-    );
-  }
-  return { app: "ironlog", version: 2, exportedAt: new Date().toISOString(), profile, collections };
+  for (const c of BACKUP_COLLECTIONS) collections[c] = db.list(c).map(clean);
+  const { id: _id, ...profile } = db.list(PROFILE_COL)[0] ?? { id: "" };
+  void _id;
+  return { app: "ironlog", version: 2, exportedAt: new Date().toISOString(), profile: Object.keys(profile).length ? profile : null, collections };
 }
 
 export function parseBackup(text: string): Backup {

@@ -30,7 +30,7 @@ export function AutoWeeklyReport() {
       /* storage unavailable */
     }
     tried.current = true;
-    authedFetch(user, "/api/ai/report", { method: "POST", body: JSON.stringify({ periodStart: lastMonday, auto: true }) }).catch(() => {});
+    authedFetch("/api/ai/report", { method: "POST", body: JSON.stringify({ periodStart: lastMonday, auto: true }) }).catch(() => {});
   }, [user, data.ready, data.workouts, data.reports, ai.enabled]);
 
   return null;

@@ -2,6 +2,9 @@
 # client-sent X-Forwarded-For, which the per-IP rate limits rely on.
 {$DOMAIN} {
 	header Strict-Transport-Security "max-age=31536000"
+	request_body {
+		max_size 5MB
+	}
 	reverse_proxy app:3000 {
 		# Stream AI chat tokens as they arrive.
 		flush_interval -1

@@ -1,13 +1,23 @@
 "use client";
 
-import { Dumbbell, LineChart, Loader2, ShieldCheck, Sparkles, WifiOff } from "lucide-react";
+import { Dumbbell, LineChart, ShieldCheck, Sparkles, WifiOff } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { useAuth } from "@/components/providers/AuthProvider";
-import { Button, Field, Input, Segmented } from "@/components/ui";
+import { Button } from "@/components/ui";
 
-type Mode = "signin" | "signup" | "reset";
+const ERRORS: Record<string, string> = {
+  google: "No se pudo entrar con Google. Intenta de nuevo.",
+  expired: "El inicio de sesión tardó demasiado. Intenta de nuevo.",
+  blocked: "Esta cuenta está bloqueada. Si crees que es un error, contacta al administrador.",
+};
+
+/** Development and tests only: compiled out of production builds. */
+async function devSignIn() {
+  const res = await fetch("/api/auth/dev", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: "dev@example.com", name: "Dev" }) });
+  if (res.ok) window.location.replace("/");
+}
 
 function GoogleIcon() {
   return (
@@ -23,26 +33,18 @@ function GoogleIcon() {
 export default function LoginPage() {
   const auth = useAuth();
   const router = useRouter();
-  const [mode, setMode] = useState<Mode>("signin");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [alias, setAlias] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [info, setInfo] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (auth.status === "signed_in" || auth.status === "unverified") router.replace("/");
-  }, [auth.status, router]);
+    // The reason comes in the URL after returning from Google.
+    const code = new URLSearchParams(window.location.search).get("error");
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (code) setError(ERRORS[code] ?? ERRORS.google);
+  }, []);
 
-  async function submit(e: React.FormEvent) {
-    e.preventDefault();
-    setBusy(true);
-    setInfo(null);
-    if (mode === "signin") await auth.signInWithEmail(email, password);
-    else if (mode === "signup") await auth.signUpWithEmail(email, password, alias);
-    else if (await auth.resetPassword(email)) setInfo("Si existe una cuenta con ese correo, te enviamos un enlace para crear una contraseña nueva. Revisa también spam.");
-    setBusy(false);
-  }
+  useEffect(() => {
+    if (auth.status === "signed_in") router.replace("/");
+  }, [auth.status, router]);
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-5xl flex-col justify-center gap-10 px-5 py-10 lg:flex-row lg:items-center">
@@ -79,95 +81,28 @@ export default function LoginPage() {
       </section>
 
       <section className="glass w-full rounded-[2rem] p-6 sm:p-8 lg:max-w-md">
-        {auth.status === "unconfigured" ? (
-          <p className="text-sm">
-            Falta configurar Firebase: copia <code>.env.example</code> a <code>.env.local</code> y completa las variables. Revisa el README.
+        <h2 className="text-xl font-bold">Entra o crea tu cuenta</h2>
+        <p className="mt-1 text-sm text-muted">Usa tu cuenta de Google. Solo recibimos tu nombre y tu correo.</p>
+        {error && (
+          <p role="alert" className="mt-4 rounded-2xl bg-danger-soft px-4 py-3 text-sm font-medium text-danger">
+            {error}
           </p>
-        ) : (
-          <>
-            {mode !== "reset" && (
-              <Segmented
-                label="Acceso"
-                value={mode}
-                onChange={(m) => {
-                  setMode(m);
-                  auth.clearError();
-                  setInfo(null);
-                }}
-                options={[
-                  { value: "signin", label: "Entrar" },
-                  { value: "signup", label: "Crear cuenta" },
-                ]}
-              />
-            )}
-            {mode === "reset" && <h2 className="text-xl font-bold">Recuperar contraseña</h2>}
-
-            {mode !== "reset" && (
-              <>
-                <Button variant="outline" size="lg" className="mt-5 w-full" onClick={auth.signInWithGoogle} disabled={auth.status === "loading"}>
-                  <GoogleIcon /> Continuar con Google
-                </Button>
-                <div className="my-5 flex items-center gap-3 text-xs text-muted">
-                  <span className="h-px flex-1 bg-line" /> o con tu correo <span className="h-px flex-1 bg-line" />
-                </div>
-              </>
-            )}
-
-            <form onSubmit={submit} className="space-y-3">
-              {mode === "signup" && (
-                <Field label="Nombre o alias">{(id) => <Input id={id} autoComplete="nickname" value={alias} onChange={(e) => setAlias(e.target.value)} maxLength={40} />}</Field>
-              )}
-              <Field label="Correo">
-                {(id) => <Input id={id} type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />}
-              </Field>
-              {mode !== "reset" && (
-                <Field label="Contraseña" hint={mode === "signup" ? "Mínimo 8 caracteres." : undefined}>
-                  {(id) => (
-                    <Input
-                      id={id}
-                      type="password"
-                      autoComplete={mode === "signup" ? "new-password" : "current-password"}
-                      required
-                      minLength={mode === "signup" ? 8 : undefined}
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                    />
-                  )}
-                </Field>
-              )}
-              {auth.error && (
-                <p role="alert" className="rounded-2xl bg-danger-soft px-4 py-3 text-sm font-medium text-danger">
-                  {auth.error}
-                </p>
-              )}
-              {info && (
-                <p role="status" className="rounded-2xl bg-primary-soft px-4 py-3 text-sm font-medium text-primary-strong">
-                  {info}
-                </p>
-              )}
-              <Button type="submit" size="lg" className="w-full" disabled={busy}>
-                {busy && <Loader2 className="size-4 animate-spin" />}
-                {mode === "signin" ? "Entrar" : mode === "signup" ? "Crear cuenta" : "Enviar enlace"}
-              </Button>
-            </form>
-
-            <div className="mt-4 flex flex-wrap justify-between gap-2 text-sm">
-              {mode === "reset" ? (
-                <button type="button" className="font-semibold text-primary" onClick={() => setMode("signin")}>
-                  Volver a entrar
-                </button>
-              ) : (
-                <button type="button" className="font-semibold text-primary" onClick={() => setMode("reset")}>
-                  ¿Olvidaste tu contraseña?
-                </button>
-              )}
-              <Link href="/privacidad" className="text-muted underline">
-                Privacidad
-              </Link>
-            </div>
-            {mode === "signup" && <p className="mt-3 text-xs text-muted">Solo para mayores de 18 años. Antes de empezar te pediremos aceptar la política de privacidad y el aviso de salud.</p>}
-          </>
         )}
+        <Button size="lg" variant="outline" className="mt-5 w-full" onClick={auth.signInWithGoogle} disabled={auth.status === "loading"}>
+          <GoogleIcon /> Continuar con Google
+        </Button>
+        {process.env.NODE_ENV === "development" && (
+          <Button variant="ghost" className="mt-2 w-full" onClick={devSignIn}>
+            Entrar sin Google (desarrollo)
+          </Button>
+        )}
+        <p className="mt-5 text-xs text-muted">
+          Solo para mayores de 18 años. Antes de empezar te pediremos aceptar la{" "}
+          <Link href="/privacidad" className="underline">
+            política de privacidad
+          </Link>{" "}
+          y el aviso de salud.
+        </p>
       </section>
     </main>
   );

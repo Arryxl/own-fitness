@@ -42,7 +42,7 @@ export function WorkoutLogger({ initial }: { initial: Workout }) {
   const data = useData();
   const toast = useToast();
   const [w, setW] = useState<Workout>(() => {
-    // Prefer the local backup if it's newer than what Firestore has.
+    // Prefer the local backup if it's newer than the synced copy.
     const backup = readJSON<Workout>(BACKUP_KEY);
     return backup && backup.id === initial.id && backup.updatedAt > initial.updatedAt ? backup : initial;
   });
