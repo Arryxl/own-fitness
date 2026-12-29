@@ -12,3 +12,6 @@
 {$REDIRECT_DOMAINS} {
 	redir https://{$DOMAIN}{uri} permanent
 }
+
+# Other projects on this VPS: one file each, outside this repo.
+import /etc/caddy-sites/*.caddy

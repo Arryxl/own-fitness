@@ -43,9 +43,16 @@ services:
     ports: ["80:80", "443:443", "443:443/udp"]
     volumes:
       - ./:/etc/caddy:ro
+      - /opt/proxy/sites:/etc/caddy-sites:ro
       - caddy_data:/data
       - caddy_config:/config
+    networks: [default, proxy]
     logging: *logging
+
+# Shared with other projects: `docker network create proxy`.
+networks:
+  proxy:
+    external: true
 
 volumes:
   caddy_data:
