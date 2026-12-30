@@ -2,7 +2,7 @@
 
 PWA para registrar entrenamientos, medidas, pasos y comidas, con una **biblioteca de 10 rutinas reconocidas** (H1-H6 crecer, F1-F2 fuerza, D1-D2 definir) adaptadas a entrenar sin compañero, y un **coach de IA (Gemini)** que analiza los datos reales de cada usuario y propone cambios que el usuario aprueba.
 
-Next.js 16 (App Router, TypeScript estricto) · Tailwind v4 · SQLite · entrada con Google · Gemini API (Interactions API) · alojada en un VPS propio (https://arryxl.io).
+Next.js 16 (App Router, TypeScript estricto) · Tailwind v4 · SQLite · entrada con Google · Gemini API (Interactions API) · alojada en un VPS propio (https://ironlog.arryxl.io).
 
 ## Funciones
 
@@ -74,7 +74,7 @@ npm run check         # tipos + lint + unitarias + build
 Las pruebas E2E entran sin Google (`AUTH_DEV=1`) y usan una IA simulada (`AI_FAKE=1`); ninguna de las dos funciona en producción.
 
 ## Despliegue
-En producción: **https://arryxl.io**, en un VPS propio con Docker y Caddy (que obtiene y renueva el certificado HTTPS).
+En producción: **https://ironlog.arryxl.io**, en un VPS propio con Docker y Caddy (que obtiene y renueva el certificado HTTPS).
 
 - El código está en `/opt/ironlog/app` y las variables en `/opt/ironlog/.env` (las de `.env.example` más `DOMAIN` y `REDIRECT_DOMAINS`; `APP_ORIGIN` y `DATA_DIR` los pone `deploy/compose.yml`).
 - **Cada push a `main` se despliega solo**: `ironlog-deploy.timer` revisa el repo cada 2 minutos (registro: `journalctl -u ironlog-deploy`). Cada commit se intenta una vez; para repetirlo, `deploy/deploy.sh`. Si la compilación falla, la versión en marcha no se toca. La imagen anterior queda como `ironlog-app:previous`.
