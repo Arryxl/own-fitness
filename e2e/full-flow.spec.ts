@@ -30,14 +30,14 @@ test("registro → onboarding → rutina → entreno offline → informe IA → 
   await next(page);
 
   // 3) Recommended routine for 3-day beginner hypertrophy is H1.
-  await expect(page.getByRole("heading", { name: "Rutinas" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Rutinas", exact: true })).toBeVisible();
   const recommended = page.locator("section", { hasText: "Recomendadas para ti" });
   await expect(recommended.getByText("Full Body ×3")).toBeVisible();
   await recommended.getByRole("button", { name: "Usar esta rutina" }).first().click();
   await page.getByRole("button", { name: "Crear mi plan" }).click();
   // The app returns to Hoy after saving the plan; reloading before that can lose the write.
   await expect(page).toHaveURL(/:\d+\/$/);
-  await expect(page.getByText("Hoy toca").or(page.getByText("Hoy no hay gimnasio"))).toBeVisible();
+  await expect(page.getByText("Hoy toca").or(page.getByRole("heading", { name: "Descanso" }))).toBeVisible();
 
   // 4) First workout, logged with the network off.
   await page.goto("/entrenar");
@@ -51,18 +51,19 @@ test("registro → onboarding → rutina → entreno offline → informe IA → 
   await page.getByRole("button", { name: "Guardar sesión" }).click();
   await expect(page.getByText("Sesión guardada")).toBeVisible();
   await context.setOffline(false);
-  await page.goto("/historial");
+  await page.goto("/historial"); // old address: goes to Progreso → Historial
+  await expect(page).toHaveURL(/progreso\?v=historial/);
   await page.getByRole("button", { name: /Torso A/ }).first().click();
   await expect(page.getByText(/10 × 40/)).toBeVisible();
 
   // 5) AI report (fake model) and the per-user daily quota (AI_DAILY_MESSAGES=2).
   await page.goto("/coach");
-  await page.getByRole("tab", { name: "Informes" }).click();
-  await page.getByRole("button", { name: /Semana actual/ }).click();
+  await page.getByRole("tab", { name: "Informe" }).click();
+  await page.getByRole("button", { name: /Esta semana/ }).click();
   await expect(page.getByText("Informe de prueba", { exact: false })).toBeVisible({ timeout: 30_000 });
-  await page.getByRole("button", { name: /Semana actual/ }).click();
+  await page.getByRole("button", { name: /Esta semana/ }).click();
   await expect(page.getByText("Informe listo").first()).toBeVisible();
-  await page.getByRole("button", { name: /Semana actual/ }).click();
+  await page.getByRole("button", { name: /Esta semana/ }).click();
   await expect(page.getByText(/límite diario/)).toBeVisible();
 
   // 6) Delete the account and every document.

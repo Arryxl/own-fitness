@@ -15,7 +15,9 @@ export default function ActivityPage() {
   const data = useData();
   const toast = useToast();
   const { today } = useToday();
-  const [date, setDate] = useState(today);
+  // Empty = today, also after midnight with the app still open.
+  const [picked, setDate] = useState("");
+  const date = picked || today;
   const existing = data.activity.find((a) => a.date === date);
   const [steps, setSteps] = useState("");
   const [minutes, setMinutes] = useState("");
@@ -51,10 +53,9 @@ export default function ActivityPage() {
   }
 
   return (
-    <div className="animate-rise space-y-4">
-      <PageHeader title="Pasos y caminata" subtitle="Pesas + caminar es la combinación con mejor respaldo para bajar grasa" />
-      <div className="grid gap-4 lg:grid-cols-[22rem_1fr]">
-        <div className="space-y-4">
+    <div className="animate-rise mx-auto max-w-2xl space-y-3">
+      <PageHeader title="Pasos y caminata" back={{ href: "/progreso?v=cuerpo", label: "Progreso" }} />
+      <div className="flex flex-col gap-3">
           <Card>
             <CardHeader title="Hoy" />
             <p className="num text-3xl font-extrabold">
@@ -62,7 +63,7 @@ export default function ActivityPage() {
               <span className="ml-1 text-base font-semibold text-muted">/ {fmtNum(target, 0)} pasos</span>
             </p>
             <div className="mt-3">
-              <ProgressBar value={todaySteps / target} color="var(--violet)" label="Pasos de hoy" />
+              <ProgressBar value={todaySteps / target} label="Pasos de hoy" />
             </div>
           </Card>
           <Card>
@@ -71,7 +72,7 @@ export default function ActivityPage() {
               <Field label="Día">{(id) => <Input id={id} type="date" value={date} max={today} onChange={(e) => setDate(e.target.value)} />}</Field>
               <div className="grid grid-cols-2 gap-3">
                 <Field label="Pasos">{(id) => <Input id={id} inputMode="numeric" placeholder={existing?.steps ? String(existing.steps) : "8000"} value={steps} onChange={(e) => setSteps(e.target.value)} className="num text-lg font-bold" />}</Field>
-                <Field label="Min. caminando">{(id) => <Input id={id} inputMode="numeric" placeholder={existing?.walkMinutes ? String(existing.walkMinutes) : "30"} value={minutes} onChange={(e) => setMinutes(e.target.value)} className="num text-lg font-bold" />}</Field>
+                <Field label="Minutos">{(id) => <Input id={id} inputMode="numeric" placeholder={existing?.walkMinutes ? String(existing.walkMinutes) : "30"} value={minutes} onChange={(e) => setMinutes(e.target.value)} className="num text-lg font-bold" />}</Field>
               </div>
               <Button className="w-full" onClick={save}>
                 Guardar
@@ -79,7 +80,7 @@ export default function ActivityPage() {
             </div>
           </Card>
           <Card>
-            <CardHeader title="Meta diaria" subtitle="Por defecto: tu base + 2 500 pasos, entre 8 000 y 10 000" />
+            <CardHeader title="Meta diaria" subtitle="Entre 8 000 y 10 000 es una buena referencia" />
             <div className="flex gap-2">
               <Input aria-label="Meta de pasos" inputMode="numeric" value={targetDraft} onChange={(e) => setTargetDraft(e.target.value)} className="num" />
               <Button
@@ -93,7 +94,6 @@ export default function ActivityPage() {
               </Button>
             </div>
           </Card>
-        </div>
         <Card>
           <CardHeader title="Últimos 14 días" />
           <div className="mb-3 grid grid-cols-2 gap-3">

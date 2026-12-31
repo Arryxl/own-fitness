@@ -1,9 +1,11 @@
 // Double progression (section 8.1 of the spec). Heuristic, not a prescription.
 import type { Exercise, PersonalRecord, PlanItem, RepUnit, WeightUnit } from "@/lib/types";
+import { daysBetween } from "./dates";
+import { BREAK_DAYS, spanText } from "./status";
 import type { ExerciseSession } from "./strength";
 import { formatWeight, fromKg, round, toKg } from "./units";
 
-export type SuggestionKind = "calibrate" | "from_record" | "increase" | "add_reps" | "progress_variation" | "cardio" | "percent";
+export type SuggestionKind = "calibrate" | "from_record" | "increase" | "add_reps" | "progress_variation" | "cardio" | "percent" | "resume";
 
 export interface ProgressionSuggestion {
   kind: SuggestionKind;
@@ -34,6 +36,8 @@ export function suggestNext(args: {
   droppedTwice?: boolean;
   /** The plan item's unit wins over the exercise default (a plank may be timed in one plan, reps in another). */
   repUnit?: RepUnit;
+  /** To notice that the last session is old. */
+  today?: string;
 }): ProgressionSuggestion {
   const { item, exercise, last, record, droppedTwice } = args;
   const metric = args.repUnit ?? exercise.metric;
@@ -75,6 +79,24 @@ export function suggestNext(args: {
   const allAtTop = sets.every((s) => (s.reps ?? 0) >= item.repMax && (s.rir == null || s.rir >= 1));
   const top = last.topWeightKg;
   const loaded = top != null && top > 0;
+
+  const away = args.today ? daysBetween(last.date, args.today) : 0;
+  if (away >= BREAK_DAYS) {
+    // After a break the old load is only a reference: start lower and climb again.
+    const cut = away >= 42 ? 0.8 : 0.9;
+    const step = defaultIncrement(exercise);
+    const shown = loaded ? Math.max(step, Math.floor((fromKg(top, unit) * cut) / step) * step) : null;
+    const kg = shown != null ? toKg(shown, unit) : null;
+    return {
+      kind: "resume",
+      weightKg: kg,
+      targetReps: item.repMin,
+      message:
+        kg != null
+          ? `Hace ${spanText(away)} que no lo haces. Empieza con ${unitLabel(exercise, unit, kg)} (antes ${unitLabel(exercise, unit, top!)}) y sube si te sobran 3 o más.`
+          : `Hace ${spanText(away)} que no lo haces. Empieza con ${item.repMin} ${what} cómodas y sube desde ahí.`,
+    };
+  }
 
   if (enoughSets && allAtTop) {
     if (!loaded) {

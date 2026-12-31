@@ -5,8 +5,9 @@ import { CheckCircle2, CircleAlert, CircleHelp, Loader2, Sparkles, TriangleAlert
 import { useState } from "react";
 import { useData } from "@/components/providers/DataProvider";
 import { useToast } from "@/components/providers/ToastProvider";
-import { Badge, Button, Card, EmptyState } from "@/components/ui";
+import { Badge, Button, Card, Disclosure, EmptyState } from "@/components/ui";
 import { addDays, weekStart } from "@/lib/analytics/dates";
+import { isCurrentReport } from "@/lib/analytics/status";
 import { VERDICT_LABEL, fmtShortDate } from "@/lib/format";
 import { useAiPost } from "@/lib/hooks/useAi";
 import { useToday } from "@/lib/hooks/useToday";
@@ -33,6 +34,8 @@ export function Reports() {
   const post = useAiPost();
   const toast = useToast();
   const { today } = useToday();
+  const current = data.reports.filter((r) => isCurrentReport(r, today));
+  const earlier = data.reports.filter((r) => !isCurrentReport(r, today));
   const [busy, setBusy] = useState<"last" | "current" | null>(null);
 
   async function generate(which: "last" | "current") {
@@ -49,35 +52,45 @@ export function Reports() {
   }
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       <Card>
-        <p className="text-sm text-muted">El coach revisa constancia, sobrecarga, volumen, peso, cintura y proteína con tus datos reales y te da máximo 3 acciones.</p>
-        <div className="mt-3 flex flex-wrap gap-2">
+        <h2 className="font-bold">¿Cómo voy?</h2>
+        <p className="mt-1 text-sm text-muted">Un resumen de tu semana y hasta 3 cosas por hacer.</p>
+        <div className="mt-3 grid grid-cols-2 gap-2">
           <Button onClick={() => generate("last")} disabled={!!busy}>
-            {busy === "last" ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />} Analizar semana pasada
+            {busy === "last" ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />} Semana pasada
           </Button>
           <Button variant="soft" onClick={() => generate("current")} disabled={!!busy}>
-            {busy === "current" && <Loader2 className="size-4 animate-spin" />} Semana actual (parcial)
+            {busy === "current" && <Loader2 className="size-4 animate-spin" />} Esta semana
           </Button>
         </div>
       </Card>
-      {data.reports.length === 0 ? (
+      {current.length === 0 ? (
         <Card>
-          <EmptyState icon={<Sparkles className="size-6" />} title="Aún no hay informes">
-            Se genera solo al abrir la app cuando termina una semana con datos, o pídelo arriba.
+          <EmptyState icon={<Sparkles className="size-6" />} title="Sin informe reciente">
+            Pídelo arriba. También se crea solo cuando termina una semana en la que entrenaste.
           </EmptyState>
         </Card>
       ) : (
-        data.reports.map((r) => <ReportCard key={r.id} r={r} />)
+        current.map((r) => <ReportCard key={r.id} r={r} />)
+      )}
+      {earlier.length > 0 && (
+        <Disclosure title="Informes anteriores" hint={`${earlier.length} guardado${earlier.length === 1 ? "" : "s"}`}>
+          <div className="space-y-6">
+            {earlier.map((r) => (
+              <ReportCard key={r.id} r={r} plain />
+            ))}
+          </div>
+        </Disclosure>
       )}
     </div>
   );
 }
 
-export function ReportCard({ r }: { r: AiReport }) {
+function ReportCard({ r, plain = false }: { r: AiReport; plain?: boolean }) {
   const v = VERDICT_LABEL[r.verdict];
   return (
-    <Card className="animate-rise">
+    <Card className={plain ? "!border-0 !p-0" : undefined}>
       <div className="flex flex-wrap items-center gap-2">
         <Badge tone={v.tone} className="text-sm">
           {v.text}
@@ -114,7 +127,7 @@ export function ReportCard({ r }: { r: AiReport }) {
           </ol>
         </div>
       )}
-      <p className="mt-3 text-[0.7rem] text-muted">Generado por {r.model}. Heurísticas, no consejo médico.</p>
+      <p className="mt-3 text-[0.7rem] text-muted">Orientación general, no consejo médico.</p>
     </Card>
   );
 }

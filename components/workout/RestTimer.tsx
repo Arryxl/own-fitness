@@ -1,6 +1,6 @@
 "use client";
 
-import { Minus, Plus, TimerReset, X } from "lucide-react";
+import { Minus, Plus, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { IconButton } from "@/components/ui";
 
@@ -36,16 +36,16 @@ export function RestTimer({ rest, onChange }: { rest: RestState | null; onChange
   const ss = String(left % 60).padStart(2, "0");
 
   return (
-    <div className="fixed inset-x-0 bottom-[calc(5.75rem+env(safe-area-inset-bottom))] z-40 px-3 lg:bottom-6 lg:left-[17rem]">
+    <div className="fixed inset-x-0 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-40 px-3 lg:bottom-6 lg:left-56">
       <div
         role="timer"
         aria-live="off"
         aria-label={`Descanso: ${mm} minutos ${ss} segundos`}
-        className={`glass mx-auto flex max-w-md items-center gap-2 overflow-hidden rounded-3xl p-2 pl-4 ${finished ? "ring-2 ring-primary" : ""}`}
+        className={`glass mx-auto flex max-w-md items-center gap-0.5 overflow-hidden rounded-2xl !bg-surface-strong p-1.5 pl-4 shadow-lg ${finished ? "ring-2 ring-primary" : ""}`}
       >
         <div className="relative min-w-0 flex-1">
           <p className="text-xs font-semibold text-muted">{finished ? "¡Descanso terminado!" : "Descanso"}</p>
-          <p className="num text-2xl font-extrabold">
+          <p className="num text-xl font-extrabold">
             {mm}:{ss}
           </p>
           <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-sunken">
@@ -57,9 +57,6 @@ export function RestTimer({ rest, onChange }: { rest: RestState | null; onChange
         </IconButton>
         <IconButton label="Sumar 15 segundos" onClick={() => onChange({ endsAt: Math.max(Date.now(), rest.endsAt) + 15000, total: rest.total + 15 })}>
           <Plus className="size-5" />
-        </IconButton>
-        <IconButton label="Reiniciar descanso" onClick={() => onChange({ endsAt: Date.now() + rest.total * 1000, total: rest.total })}>
-          <TimerReset className="size-5" />
         </IconButton>
         <IconButton label="Cerrar temporizador" onClick={() => onChange(null)}>
           <X className="size-5" />

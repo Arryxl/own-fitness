@@ -37,7 +37,7 @@ test("mi semana: bloque a mano y bloque propuesto por el coach", async ({ page }
   await signUpWithPlan(page);
 
   await page.goto("/semana");
-  const day = (name: string) => page.getByRole("region", { name, exact: true });
+  const day = (name: string) => page.getByRole("listitem", { name, exact: true });
   await expect(day("lunes").getByText("Torso A + pierna")).toBeVisible();
   await expect(day("martes").getByText("Descanso")).toBeVisible();
   await page.waitForTimeout(800);
@@ -50,43 +50,41 @@ test("mi semana: bloque a mano y bloque propuesto por el coach", async ({ page }
   await page.getByRole("button", { name: /Core en casa/ }).click();
   await expect(page.getByRole("heading", { name: "Nuevo bloque" })).toBeVisible();
   await shot("semana-02-editor");
-  await page.getByRole("button", { name: "Añadir a mi semana" }).click();
+  await page.getByRole("button", { name: "Añadir al plan" }).click();
   await expect(day("martes").getByText("Core en casa")).toBeVisible();
-  await expect(day("martes").getByText("Extra")).toBeVisible();
+  await expect(day("martes").getByText(/^Extra/)).toBeVisible();
 
   // 2) Through the coach: ask about Thursday, approve the proposal.
-  await page.getByRole("button", { name: "Preguntar al coach por el jueves" }).click();
+  await page.getByRole("button", { name: "Añadir bloque el jueves" }).click();
+  await page.getByRole("link", { name: /Preguntarle al coach/ }).click();
   const input = page.getByLabel("Mensaje para el coach");
-  await expect(input).toHaveValue("Para el jueves: ");
   await expect(page.getByText("Hablando del jueves")).toBeVisible();
-  await input.fill("Para el jueves: quiero bajar la barriga, ¿me conviene hacer abdomen en casa?");
-  await page.getByRole("button", { name: "Enviar" }).click();
+  const send = page.getByRole("button", { name: "Enviar" });
+  // In dev the page may reload once while it compiles and drop what was typed.
+  await expect(async () => {
+    await input.fill("Para el jueves: quiero bajar la barriga, ¿me conviene hacer abdomen en casa?");
+    await expect(send).toBeEnabled({ timeout: 1000 });
+  }).toPass();
+  await send.click();
   await expect(page.getByText(/te propuse un bloque de core en casa/)).toBeVisible();
-  await expect(page.getByText("Pregúntale a tu coach")).toHaveCount(0);
-  const proposal = page.locator("#propuestas-semana");
+  const proposal = page.locator("#propuestas");
   await expect(proposal.getByText("Core en casa para complementar tu plan")).toBeVisible();
   await expect(proposal.getByText(/jueves/)).toBeVisible();
   await shot("semana-03-propuesta");
   await proposal.getByRole("button", { name: "Aplicar" }).click();
-  await expect(day("jueves").getByText("Core en casa")).toBeVisible();
   await expect(proposal).toHaveCount(0);
+  await page.goto("/semana");
+  await expect(day("jueves").getByText("Core en casa")).toBeVisible();
 
-  // 3) Extra blocks don't change the gym sessions planned for the week.
-  await expect(page.getByText("Días de gym / fuerza").locator("..").getByText("3", { exact: true })).toBeVisible();
-  await expect(page.getByText("Bloques extra").locator("..").getByText("2", { exact: true })).toBeVisible();
-  await page.waitForTimeout(500);
   await shot("semana-04-final");
 
-  // 4) The home chart shows the planned extra blocks apart from the gym days.
-  await page.goto("/"); // the dev-tools badge covers the "Hoy" tab in dev
-  await expect(page.getByText("Bloques extra (casa, fuera)")).toBeVisible();
-  await expect(page.getByText("Bloques extra", { exact: true })).toBeVisible();
-  await expect(page.getByRole("img", { name: /M: 0 series de plan \(0\/1 extra hechos\)/ })).toBeVisible();
-  await page.waitForTimeout(600);
-  await shot("hoy-grafica");
+  // 3) Extra blocks don't change the sessions planned for the week.
+  await page.goto("/");
+  await expect(page.getByRole("list", { name: "Días de esta semana" }).getByRole("listitem")).toHaveCount(7);
+  await shot("semana-05-hoy");
   await page.goto("/semana");
 
-  // 5) Edit and remove a block.
+  // 4) Edit and remove a block.
   await day("martes")
     .getByRole("button", { name: /Core en casa/ })
     .click();

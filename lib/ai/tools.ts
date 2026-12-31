@@ -265,11 +265,11 @@ const TOOLS = [
   tool({
     name: "get_week_schedule",
     description:
-      "La semana del usuario de lunes (1) a domingo (7) tal como la ve en 'Mi semana': en cada día, las sesiones del plan (cuentan como entrenamiento) y los bloques extra (core en casa, caminata…, no cuentan para la asistencia), con lugar (gym, home, outdoor), minutos y ejercicios. Úsala antes de sugerir añadir o mover algo.",
+      "La semana del usuario de lunes (1) a domingo (7) tal como la ve en 'Plan': en cada día, las sesiones del plan (cuentan como entrenamiento) y los bloques extra (core en casa, caminata…, no cuentan para la asistencia), con lugar (gym, home, outdoor), minutos y ejercicios. Úsala antes de sugerir añadir o mover algo.",
     args: z.object({}),
     run: async (_a, { data }) => {
       const [plan, map] = await Promise.all([data.activePlan(), data.exerciseMap()]);
-      if (!plan) return { error: "Sin plan activo. El usuario puede elegir una plantilla en Rutinas o empezar desde cero en Mi semana." };
+      if (!plan) return { error: "Sin plan activo. El usuario puede elegir una plantilla en Rutinas o empezar desde cero en Plan." };
       const block = (s: PlanSession) => ({
         key: s.key,
         name: s.name,
@@ -339,7 +339,7 @@ const TOOLS = [
     }),
     run: async (a, { data }) => {
       const [plan, map] = await Promise.all([data.activePlan(), data.exerciseMap()]);
-      if (!plan) return { error: "Sin plan activo. Pide al usuario que elija una rutina o empiece desde cero en Mi semana." };
+      if (!plan) return { error: "Sin plan activo. Pide al usuario que elija una rutina o empiece desde cero en Plan." };
       const checked = validateBlock({ name: a.name, focus: a.focus, place: a.place, kind: a.kind, weekdays: a.weekdays, minutes: a.minutes, items: a.items }, plan, map, weekStart(data.today));
       if ("error" in checked) return { error: checked.error };
       const proposal = { summary: a.summary, rationale: a.rationale, planId: plan.id, sessionKey: "", op: "add_block" as const, block: checked.block };
@@ -351,7 +351,7 @@ const TOOLS = [
         days: checked.block.weekdays.map((d) => WEEKDAY_LONG[d - 1]),
         exercises: checked.block.items.map((i) => `${map.get(i.exerciseId)?.name}: ${i.sets}×${i.repMin}-${i.repMax} ${i.repUnit}`),
         warnings: checked.warnings,
-        message: "Propuesta creada; el usuario la verá en 'Mi semana' y en el coach para aprobarla.",
+        message: "Propuesta creada; el usuario la verá en 'Plan' y en el coach para aprobarla.",
       };
     },
   }),

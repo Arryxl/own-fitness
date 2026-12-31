@@ -1,13 +1,13 @@
 "use client";
 
 import clsx from "clsx";
-import { X } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, Settings, X } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useId, useRef, type ComponentProps, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from "react";
 
 export function Card({ className, children, ...rest }: ComponentProps<"section">) {
   return (
-    <section className={clsx("glass rounded-[var(--radius-card)] p-4 sm:p-5", className)} {...rest}>
+    <section className={clsx("glass min-w-0 rounded-[var(--radius-card)] p-4 sm:p-5", className)} {...rest}>
       {children}
     </section>
   );
@@ -29,22 +29,22 @@ type Variant = "primary" | "accent" | "soft" | "ghost" | "danger" | "outline";
 type Size = "sm" | "md" | "lg";
 
 const variants: Record<Variant, string> = {
-  primary: "bg-primary text-on-primary hover:bg-primary-strong shadow-sm",
-  accent: "bg-accent-strong text-on-accent hover:opacity-90 shadow-sm",
+  primary: "bg-primary text-on-primary hover:bg-primary-strong",
+  accent: "bg-accent-strong text-on-accent hover:opacity-90",
   soft: "bg-primary-soft text-primary-strong hover:brightness-95",
   ghost: "bg-transparent text-ink hover:bg-sunken",
   danger: "bg-danger-soft text-danger hover:brightness-95",
   outline: "border border-line bg-surface-strong text-ink hover:bg-sunken",
 };
 const sizes: Record<Size, string> = {
-  sm: "min-h-9 px-3 text-sm rounded-xl gap-1.5",
+  sm: "min-h-10 px-3 text-sm rounded-xl gap-1.5",
   md: "min-h-12 px-4 text-[0.95rem] rounded-2xl gap-2",
   lg: "min-h-14 px-6 text-base rounded-full gap-2",
 };
 
 export function buttonClass(variant: Variant = "primary", size: Size = "md", className?: string) {
   return clsx(
-    "inline-flex select-none items-center justify-center font-semibold transition active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50",
+    "inline-flex shrink-0 select-none items-center justify-center text-center font-semibold transition active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50",
     variants[variant],
     sizes[size],
     className,
@@ -99,7 +99,7 @@ export type Tone = keyof typeof tones;
 
 export function Badge({ tone = "neutral", className, children }: { tone?: Tone; className?: string; children: ReactNode }) {
   return (
-    <span className={clsx("inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold", tones[tone], className)}>
+    <span className={clsx("inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-semibold", tones[tone], className)}>
       {children}
     </span>
   );
@@ -134,8 +134,8 @@ export function Segmented<T extends string>({
           aria-selected={value === o.value}
           onClick={() => onChange(o.value)}
           className={clsx(
-            "min-h-10 flex-1 rounded-full px-3 text-sm font-semibold transition",
-            value === o.value ? "bg-primary text-on-primary shadow-sm" : "text-muted hover:text-ink",
+            "min-h-10 flex-auto whitespace-nowrap rounded-full px-2 text-sm font-semibold transition",
+            value === o.value ? "bg-surface-strong text-ink shadow-sm ring-1 ring-line" : "text-muted hover:text-ink",
           )}
         >
           {o.label}
@@ -199,7 +199,7 @@ export function Stat({ label, value, unit, hint, className }: { label: string; v
   return (
     <div className={clsx("min-w-0", className)}>
       <div className="text-xs font-medium text-muted">{label}</div>
-      <div className="num mt-0.5 truncate text-xl font-bold">
+      <div className="num mt-0.5 text-xl font-bold leading-tight">
         {value}
         {unit && <span className="ml-1 text-sm font-semibold text-muted">{unit}</span>}
       </div>
@@ -279,11 +279,16 @@ export function Sheet({
     if (!d) return;
     if (open && !d.open) d.showModal();
     if (!open && d.open) d.close();
+    // Leaving the screen (a link, the back button) keeps it alive but hidden: an
+    // open modal there would block the whole app.
+    return () => d.close();
   }, [open]);
   return (
     <dialog
       ref={ref}
-      onClose={onClose}
+      onClose={() => {
+        if (!ref.current?.open) onClose();
+      }}
       onCancel={(e) => {
         e.preventDefault();
         onClose();
@@ -291,12 +296,12 @@ export function Sheet({
       onClick={(e) => {
         if (e.target === ref.current) onClose();
       }}
-      className="m-0 mt-auto max-h-[92dvh] w-full max-w-none bg-transparent p-0 text-ink backdrop:bg-black/40 backdrop:backdrop-blur-sm sm:m-auto sm:max-w-lg"
+      className="m-0 mt-auto max-h-[92dvh] w-full max-w-none bg-transparent p-0 text-ink backdrop:bg-black/40 sm:m-auto sm:max-w-lg"
     >
       {open && (
-        <div className="animate-rise flex max-h-[92dvh] flex-col rounded-t-[1.75rem] border border-line bg-surface-strong shadow-2xl sm:rounded-[1.75rem]">
+        <div className="animate-rise flex max-h-[92dvh] flex-col rounded-t-[1.75rem] border border-line bg-surface-strong sm:rounded-[1.75rem]">
           <div className="flex items-center justify-between gap-2 px-5 pt-4">
-            <h2 className="text-lg font-bold">{title}</h2>
+            <h2 className="min-w-0 text-lg font-bold leading-tight">{title}</h2>
             <IconButton label="Cerrar" onClick={onClose}>
               <X className="size-5" />
             </IconButton>
@@ -309,15 +314,70 @@ export function Sheet({
   );
 }
 
-export function PageHeader({ title, subtitle, action }: { title: ReactNode; subtitle?: ReactNode; action?: ReactNode }) {
+/**
+ * Title of a screen. The five main ones show the settings gear on phones
+ * (on desktop it's in the sidebar); the others show the way back.
+ */
+export function PageHeader({ title, subtitle, action, back }: { title: ReactNode; subtitle?: ReactNode; action?: ReactNode; back?: { href: string; label: string } }) {
   return (
-    <header className="mb-4 flex items-end justify-between gap-3">
-      <div className="min-w-0">
-        <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">{title}</h1>
-        {subtitle && <p className="mt-1 text-sm text-muted">{subtitle}</p>}
+    <header className="mb-4">
+      {back && (
+        <Link href={back.href} className="-ml-1.5 mb-1 inline-flex min-h-11 items-center gap-0.5 pr-3 text-sm font-semibold text-muted hover:text-ink">
+          <ChevronLeft className="size-5" /> {back.label}
+        </Link>
+      )}
+      <div className="flex min-h-11 items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-extrabold leading-tight tracking-tight">{title}</h1>
+          {subtitle && <p className="mt-0.5 text-sm text-muted first-letter:uppercase">{subtitle}</p>}
+        </div>
+        <div className="flex shrink-0 items-center gap-1">
+          {action}
+          {!back && (
+            <Link href="/ajustes" aria-label="Ajustes" className="flex size-11 items-center justify-center rounded-full text-muted hover:bg-sunken hover:text-ink lg:hidden">
+              <Settings className="size-5" />
+            </Link>
+          )}
+        </div>
       </div>
-      {action}
     </header>
+  );
+}
+
+/** Secondary content that stays closed until someone asks for it. */
+export function Disclosure({ title, hint, children, className }: { title: ReactNode; hint?: ReactNode; children: ReactNode; className?: string }) {
+  // Rendered on demand: a chart measured while hidden keeps the wrong width.
+  const [open, setOpen] = useState(false);
+  return (
+    <details onToggle={(e) => setOpen(e.currentTarget.open)} className={clsx("glass group min-w-0 rounded-[var(--radius-card)]", className)}>
+      <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 px-4 py-3 sm:px-5 [&::-webkit-details-marker]:hidden">
+        <span className="flex-1">
+          <span className="block font-semibold leading-tight">{title}</span>
+          {hint && <span className="mt-0.5 block text-sm text-muted">{hint}</span>}
+        </span>
+        <ChevronDown className="size-5 shrink-0 text-muted transition group-open:rotate-180" />
+      </summary>
+      {open && <div className="px-4 pb-4 sm:px-5 sm:pb-5">{children}</div>}
+    </details>
+  );
+}
+
+/** Plain list of links to related screens. */
+export function LinkList({ items }: { items: { href: string; label: string; hint?: string }[] }) {
+  return (
+    <ul className="glass divide-y divide-line overflow-hidden rounded-[var(--radius-card)]">
+      {items.map((i) => (
+        <li key={i.href}>
+          <Link href={i.href} className="flex min-h-14 items-center gap-3 px-4 py-2.5 transition hover:bg-sunken sm:px-5">
+            <span className="flex-1">
+              <span className="block font-semibold leading-tight">{i.label}</span>
+              {i.hint && <span className="mt-0.5 block text-sm text-muted">{i.hint}</span>}
+            </span>
+            <ChevronRight className="size-5 shrink-0 text-muted" />
+          </Link>
+        </li>
+      ))}
+    </ul>
   );
 }
 

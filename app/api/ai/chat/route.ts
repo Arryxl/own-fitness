@@ -1,11 +1,12 @@
 import { z } from "zod";
 import { AI_DEADLINE_MS, MODELS, ai, classify, deadlineSignal, withModelFallback } from "@/lib/ai/client";
 import { AI_FAKE, FAKE_BLOCK_REPLY, FAKE_CHAT_REPLY, fakeBlockArgs } from "@/lib/ai/fake";
-import { COACH_PROMPT_VERSION } from "@/lib/ai/prompts/coach.v3";
+import { COACH_PROMPT_VERSION } from "@/lib/ai/prompts/coach.v4";
 import { coachPromptFor } from "@/lib/ai/prompts/summary";
 import { recordTokens } from "@/lib/ai/rate-limit";
 import { callArgs, type ToolCall } from "@/lib/ai/toolCalls";
 import { TOOL_LABELS, runTool, toolDeclarations } from "@/lib/ai/tools";
+import { currentConversation } from "@/lib/analytics/status";
 import { WEEKDAY_LONG } from "@/lib/format";
 import { chatCollection } from "@/lib/db/ops";
 import { prepareAiRoute, toErrorResponse } from "@/lib/server/aiRoute";
@@ -29,6 +30,8 @@ const Body = z.object({
   /** Where the chat is open; only steers the model, never stored. */
   screen: z.enum(["semana"]).optional(),
   focusDay: z.coerce.number().int().min(1).max(7).nullish(),
+  /** When the user pressed "Nueva conversación": earlier messages are not sent to the model. */
+  since: z.number().int().min(0).optional(),
 });
 
 /** Tools whose success means a new pending proposal for the UI. */
@@ -36,7 +39,7 @@ const PROPOSAL_TOOLS = new Set(["propose_plan_change", "propose_week_block"]);
 
 function screenContext(screen: "semana" | undefined, focusDay: number | null | undefined): string {
   if (screen !== "semana") return "";
-  return `[Contexto de pantalla: el usuario está en Mi semana${focusDay ? `, mirando el ${WEEKDAY_LONG[focusDay - 1]} (día ${focusDay})` : ""}.]\n`;
+  return `[Contexto de pantalla: el usuario está en Plan${focusDay ? `, mirando el ${WEEKDAY_LONG[focusDay - 1]} (día ${focusDay})` : ""}.]\n`;
 }
 
 type Step = { type: string; [k: string]: unknown };
@@ -60,19 +63,18 @@ export async function POST(req: Request) {
   }
   const parsed = Body.safeParse(ctx.body);
   if (!parsed.success) return Response.json({ error: "Mensaje inválido" }, { status: 400 });
-  const { chatId, message, screen, focusDay } = parsed.data;
-  const { user, data, today } = ctx;
+  const { chatId, message, screen, focusDay, since } = parsed.data;
+  const { user, data } = ctx;
   const deadline = Date.now() + AI_DEADLINE_MS;
 
   const messages = chatCollection(chatId);
   const save = (m: Record<string, unknown>) => putDoc(user.uid, messages, m);
   const system = await coachPromptFor(data);
-  void today;
 
+  // Only the ongoing conversation: what was said weeks ago would be answered as if it were today.
   // Our own chat history is replayed as plain text turns; Gemini's
   // stored interactions are only used to chain tool calls within this request.
-  const history: Step[] = listDocs<ChatMessage>(user.uid, messages)
-    .sort((a, b) => a.ts - b.ts)
+  const history: Step[] = currentConversation(listDocs<ChatMessage>(user.uid, messages), Date.now(), since)
     .slice(-HISTORY_MESSAGES)
     .filter((m) => typeof m.text === "string" && m.text)
     .map((m) => (m.role === "user" ? { type: "user_input", content: [{ type: "text", text: m.text }] } : { type: "model_output", content: [{ type: "text", text: m.text }] }));

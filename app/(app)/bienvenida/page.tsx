@@ -76,7 +76,7 @@ export default function WelcomePage() {
           Paso {step + 1} de {STEPS.length} · {STEPS[step]}
         </span>
         {editing && (
-          <Link href="/ajustes" className="font-semibold text-primary">
+          <Link href="/ajustes" className="flex min-h-11 items-center pl-4 font-semibold text-primary">
             Cancelar
           </Link>
         )}

@@ -1,11 +1,11 @@
 "use client";
 
-import { CalendarDays, Check, Pencil, Trash2 } from "lucide-react";
+import { Check, Pencil, Trash2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { VolumeBars } from "@/components/charts/VolumeBars";
 import { SessionEditor } from "@/components/plan/SessionEditor";
 import { useData } from "@/components/providers/DataProvider";
-import { Badge, Button, Card, CardHeader, EmptyState, IconButton, LinkButton, PageHeader, Select, Sheet, Toggle } from "@/components/ui";
+import { Badge, Button, Card, Disclosure, EmptyState, IconButton, LinkButton, PageHeader, Select, Sheet, Toggle } from "@/components/ui";
 import { planVolume } from "@/lib/analytics/volume";
 import { patchProfile, removeDoc, savePlan } from "@/lib/db/write";
 import { WEEKDAY_LONG } from "@/lib/format";
@@ -26,7 +26,7 @@ export default function PlansPage() {
   if (!plan)
     return (
       <div className="animate-rise">
-        <PageHeader title="Planes" />
+        <PageHeader title="Detalle del plan" back={{ href: "/semana", label: "Plan" }} />
         <Card>
           <EmptyState title="Aún no tienes planes" action={<LinkButton href="/rutinas">Elegir una rutina</LinkButton>}>
             Copia una de las plantillas de la biblioteca y edítala a tu gusto.
@@ -38,20 +38,9 @@ export default function PlansPage() {
   const save = (next: Plan) => savePlan(data.uid, next);
 
   return (
-    <div className="animate-rise space-y-4">
+    <div className="animate-rise mx-auto max-w-3xl space-y-3">
       <PageHeader
-        title="Planes"
-        subtitle="Tus copias editables; el volumen se recalcula al instante"
-        action={
-          <div className="flex gap-2">
-            <LinkButton href="/semana" variant="soft">
-              <CalendarDays className="size-4" /> Mi semana
-            </LinkButton>
-            <LinkButton href="/rutinas" variant="outline">
-              Biblioteca
-            </LinkButton>
-          </div>
-        }
+        title="Detalle del plan" back={{ href: "/semana", label: "Plan" }}
       />
       {data.plans.length > 1 && (
         <Select aria-label="Plan" value={plan.id} onChange={(e) => setPlanId(e.target.value)}>
@@ -69,9 +58,8 @@ export default function PlansPage() {
           <div>
             <h2 className="text-lg font-bold">{plan.name}</h2>
             <div className="mt-1 flex flex-wrap gap-1.5">
-              {isActive ? <Badge tone="primary">Plan activo</Badge> : <Badge>Inactivo</Badge>}
-              {plan.sourceTemplateId && <Badge>Plantilla {plan.sourceTemplateId}</Badge>}
-              {plan.rotation === "alternate" && <Badge tone="violet">Rotación A/B desde {plan.startDate}</Badge>}
+              {isActive ? <Badge tone="primary">En uso</Badge> : <Badge>Guardado</Badge>}
+              {plan.rotation === "alternate" && <Badge tone="violet">Alterna A y B</Badge>}
             </div>
           </div>
           <div className="flex gap-2">
@@ -99,8 +87,10 @@ export default function PlansPage() {
             </Select>
           </div>
         )}
+      </Card>
+
         {data.addOns.length > 0 && (
-          <div className="mt-4 rounded-2xl bg-sunken px-3">
+          <Disclosure title="Refuerzos opcionales" hint={plan.enabledAddOns.length ? `${plan.enabledAddOns.length} activo${plan.enabledAddOns.length === 1 ? "" : "s"}` : "Ejercicios extra al final de la sesión"}>
             {data.addOns.map((a) => (
               <Toggle
                 key={a.id}
@@ -110,27 +100,23 @@ export default function PlansPage() {
                 onChange={(on) => save({ ...plan, enabledAddOns: on ? [...plan.enabledAddOns, a.id] : plan.enabledAddOns.filter((x) => x !== a.id) })}
               />
             ))}
-          </div>
+          </Disclosure>
         )}
         {plan.progressionRules.length > 0 && (
-          <div className="mt-4 text-sm">
-            <p className="font-semibold">Reglas de progresión</p>
-            <ul className="mt-1 list-disc space-y-1 pl-5 text-muted">
+          <Disclosure title="Cómo subir de peso">
+            <ul className="list-disc space-y-1 pl-5 text-sm text-muted">
               {plan.progressionRules.map((r) => (
                 <li key={r}>{r}</li>
               ))}
             </ul>
-          </div>
+          </Disclosure>
         )}
-      </Card>
 
-      <div className="grid gap-4 lg:grid-cols-[1fr_24rem]">
-        <div className="space-y-3">
-          {plan.sessions.map((s) => (
-            <Card key={s.key}>
-              <CardHeader
-                title={`${s.key} · ${s.name}`}
-                subtitle={
+                {plan.sessions.map((s) => (
+            <Disclosure
+              key={s.key}
+              title={s.name}
+              hint={
                   <>
                     {s.weekday
                       ? WEEKDAY_LONG[s.weekday - 1]
@@ -139,16 +125,11 @@ export default function PlansPage() {
                         : s.optional || s.floating
                           ? "Opcional / sin día fijo"
                           : "Sin día asignado"}
-                    {` · ${PLACE_LABEL[placeOf(s)]}`}
-                    {s.extra && " · bloque extra"}
+                    {` · ${s.items.length} ejercicios · ~${s.estimatedMinutes} min`}
+                    {s.extra && ` · Extra en ${PLACE_LABEL[placeOf(s)].toLowerCase()}`}
                   </>
                 }
-                action={
-                  <Button size="sm" variant="soft" onClick={() => setEditing(s)}>
-                    <Pencil className="size-4" /> Editar
-                  </Button>
-                }
-              />
+              >
               <ol className="space-y-1 text-sm">
                 {s.items.map((it, i) => {
                   const ex = data.exerciseMap.get(it.exerciseId);
@@ -167,14 +148,14 @@ export default function PlansPage() {
                   );
                 })}
               </ol>
-            </Card>
+              <Button size="sm" variant="soft" className="mt-3 w-full" onClick={() => setEditing(s)}>
+                <Pencil className="size-4" /> Editar sesión
+              </Button>
+            </Disclosure>
           ))}
-        </div>
-        <Card className="h-fit lg:sticky lg:top-8">
-          <CardHeader title="Volumen semanal planeado" subtitle="Series por músculo (secundarios cuentan ½)" />
+        <Disclosure title="Series por músculo" hint="Lo que suma el plan en una semana">
           <VolumeBars sets={volume} />
-        </Card>
-      </div>
+        </Disclosure>
 
       {editing && <SessionEditor key={editing.key} plan={plan} session={editing} onClose={() => setEditing(null)} />}
       <Sheet

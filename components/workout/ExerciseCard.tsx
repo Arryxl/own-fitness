@@ -13,7 +13,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { useState } from "react";
-import { Badge, Button, IconButton, TextArea } from "@/components/ui";
+import { Button, TextArea } from "@/components/ui";
 import type { ProgressionSuggestion } from "@/lib/analytics/progression";
 import type { ExerciseSession } from "@/lib/analytics/strength";
 import { formatWeight, fromKg, round, toKg } from "@/lib/analytics/units";
@@ -118,7 +118,7 @@ export function ExerciseCard({
   }
 
   return (
-    <article className={clsx("glass overflow-hidden rounded-[var(--radius-card)] transition", complete && "opacity-90")}>
+    <article className={clsx("glass overflow-hidden rounded-[var(--radius-card)]", complete && "opacity-90")}>
       <button type="button" onClick={onToggle} aria-expanded={expanded} className="flex w-full items-center gap-3 p-4 text-left">
         <span
           className={clsx(
@@ -130,23 +130,22 @@ export function ExerciseCard({
         </span>
         <span className="min-w-0 flex-1">
           <span className="block font-bold leading-tight">{exercise.name}</span>
-          <span className="mt-0.5 block truncate text-xs text-muted">
+          <span className="mt-0.5 line-clamp-2 text-xs text-muted">
             {item
               ? isCardio
                 ? `${item.repMin}-${item.repMax} min`
-                : `${item.sets} × ${item.repMin === item.repMax ? item.repMin : `${item.repMin}-${item.repMax}`}${isTimed ? " s" : ""} · RIR ${item.rirTarget}`
+                : `${item.sets} × ${item.repMin === item.repMax ? item.repMin : `${item.repMin}-${item.repMax}`}${isTimed ? " s" : ""}`
               : "Ejercicio añadido"}
-            {lastText ? ` · Última: ${lastText}` : ""}
+            {item?.supersetGroup && ` · Superserie ${item.supersetGroup}`}
+            {item?.amrap && " · AMRAP"}
+            {substituted && " · Sustituto"}
           </span>
         </span>
-        {item?.supersetGroup && <Badge tone="amber">Superserie {item.supersetGroup}</Badge>}
-        {item?.amrap && <Badge tone="violet">AMRAP</Badge>}
-        {substituted && <Badge tone="violet">Sustituto</Badge>}
         <ChevronDown className={clsx("size-5 shrink-0 text-muted transition", expanded && "rotate-180")} />
       </button>
 
       {expanded && (
-        <div className="space-y-3 px-4 pb-4">
+        <div className="space-y-3 px-3 pb-4 sm:px-4">
           {substituted && entry.substitutionReason && (
             <p className="text-xs text-violet">Sustituye al plan por: {REASON_LABEL[entry.substitutionReason]}</p>
           )}
@@ -164,10 +163,9 @@ export function ExerciseCard({
               {suggestion.warning && <p className="mt-1 pl-6 text-xs">{suggestion.warning}</p>}
             </div>
           )}
-          {item?.notes && <p className="rounded-2xl bg-sunken px-3 py-2 text-xs">📌 {item.notes}</p>}
+          {lastText && <p className="text-sm text-muted">Última vez: {lastText}</p>}
+          {item?.notes && <p className="text-sm text-muted">{item.notes}</p>}
           {item?.supersetGroup && <p className="text-xs text-muted">Superserie opcional: alterna con el otro ejercicio de la letra {item.supersetGroup} para ahorrar tiempo.</p>}
-          <ExerciseDemo exerciseId={exercise.id} name={exercise.name} className="max-w-xs" />
-          {exercise.cues && <p className="text-xs text-muted">💡 {exercise.cues}</p>}
 
           {!unloaded && (
             <div className="flex items-center justify-between gap-2">
@@ -189,9 +187,9 @@ export function ExerciseCard({
           )}
 
           <div className="space-y-2">
-            <div className="grid grid-cols-[2rem_1fr_1fr_3.5rem_3.25rem] items-center gap-2 px-1 text-[0.7rem] font-semibold uppercase tracking-wide text-muted">
-              <span>Serie</span>
-              <span>{unloaded ? "Lastre" : unit}</span>
+            <div className="grid grid-cols-[1.75rem_minmax(0,1fr)_minmax(0,1fr)_2.75rem_3rem] items-center gap-1.5 sm:gap-2 px-1 text-xs font-semibold text-center text-muted">
+              <span>N.º</span>
+              <span>{unloaded ? `+${unit}` : unit}</span>
               <span>{repsLabel}</span>
               <span>RIR</span>
               <span className="sr-only">Hecha</span>
@@ -200,7 +198,7 @@ export function ExerciseCard({
               <div
                 key={i}
                 className={clsx(
-                  "grid grid-cols-[2rem_1fr_1fr_3.5rem_3.25rem] items-center gap-2 rounded-2xl p-1 transition",
+                  "grid grid-cols-[1.75rem_minmax(0,1fr)_minmax(0,1fr)_2.75rem_3rem] items-center gap-1.5 rounded-2xl p-1 sm:gap-2 transition",
                   s.done && "bg-primary-soft/60",
                 )}
               >
@@ -270,20 +268,12 @@ export function ExerciseCard({
             ))}
           </div>
 
-          <div className="flex flex-wrap gap-2">
+          <div className="grid grid-cols-2 gap-2">
             <Button size="sm" variant="soft" onClick={() => addSet(true)}>
               <Plus className="size-4" /> Serie
             </Button>
-            {entry.sets.length > 0 && (
-              <Button size="sm" variant="ghost" onClick={() => onChange({ ...entry, sets: entry.sets.slice(0, -1) })}>
-                <Trash2 className="size-4" /> Quitar serie
-              </Button>
-            )}
-            <Button size="sm" variant="ghost" onClick={() => setShowNotes((v) => !v)}>
-              <MessageSquare className="size-4" /> Nota
-            </Button>
-            <Button size="sm" variant="outline" className="ml-auto" onClick={onSubstitute}>
-              <Repeat2 className="size-4" /> No puedo hacer este
+            <Button size="sm" variant="outline" onClick={onSubstitute}>
+              <Repeat2 className="size-4" /> Cambiar
             </Button>
           </div>
           {showNotes && (
@@ -294,11 +284,28 @@ export function ExerciseCard({
               onChange={(e) => onChange({ ...entry, notes: e.target.value })}
             />
           )}
-          <div className="flex justify-end">
-            <IconButton label="Quitar ejercicio de esta sesión" className="size-10 text-muted" onClick={onRemove}>
-              <Trash2 className="size-4" />
-            </IconButton>
-          </div>
+          <details className="group">
+            <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1 text-sm font-semibold text-muted [&::-webkit-details-marker]:hidden">
+              Cómo se hace y más opciones <ChevronDown className="size-4 transition group-open:rotate-180" />
+            </summary>
+            <div className="space-y-3 pt-1">
+              <ExerciseDemo exerciseId={exercise.id} name={exercise.name} className="max-w-xs" />
+              {exercise.cues && <p className="text-sm text-muted">{exercise.cues}</p>}
+              <div className="flex flex-wrap gap-2">
+                <Button size="sm" variant="outline" onClick={() => setShowNotes((v) => !v)}>
+                  <MessageSquare className="size-4" /> Nota
+                </Button>
+                {entry.sets.length > 0 && (
+                  <Button size="sm" variant="outline" onClick={() => onChange({ ...entry, sets: entry.sets.slice(0, -1) })}>
+                    Quitar última serie
+                  </Button>
+                )}
+                <Button size="sm" variant="ghost" className="!text-danger" onClick={onRemove}>
+                  <Trash2 className="size-4" /> Quitar ejercicio
+                </Button>
+              </div>
+            </div>
+          </details>
         </div>
       )}
     </article>

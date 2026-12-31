@@ -1,95 +1,55 @@
 "use client";
 
-import { Dumbbell, Footprints, Play, Plus } from "lucide-react";
+import { Play } from "lucide-react";
 import { useData } from "@/components/providers/DataProvider";
-import { Badge, Button, Card, EmptyState, LinkButton, PageHeader } from "@/components/ui";
+import { Card, PageHeader } from "@/components/ui";
 import { WorkoutLogger } from "@/components/workout/WorkoutLogger";
 import { extrasForDate, sessionForDate } from "@/lib/analytics/attendance";
-import { newId, putDoc } from "@/lib/db/write";
 import { WEEKDAY_LONG } from "@/lib/format";
+import { useStartWorkout } from "@/lib/hooks/useStartWorkout";
 import { useToday } from "@/lib/hooks/useToday";
 import type { PlanSession } from "@/lib/types";
-import { buildWorkout, estimateMinutes } from "@/lib/workout";
-import { PLACE_LABEL, placeOf } from "@/lib/week";
+import { estimateMinutes } from "@/lib/workout";
 
 export default function TrainPage() {
   const data = useData();
   const { today } = useToday();
+  const start = useStartWorkout();
   const active = data.workouts.find((w) => w.status === "in_progress");
-  const plan = data.activePlan;
-
   if (active) return <WorkoutLogger key={active.id} initial={active} />;
 
-  const todays = sessionForDate(plan, today);
-  const todaysExtras = extrasForDate(plan, today).map((s) => s.key);
-
-  function start(session: PlanSession | null) {
-    const id = newId();
-    putDoc(data.uid, "workouts", id, buildWorkout({ id, date: today, plan, session, exercises: data.exerciseMap, addOns: data.addOns, workouts: data.workouts, records: data.records }));
-  }
+  const plan = data.activePlan;
+  const todayKeys = [sessionForDate(plan, today)?.key, ...extrasForDate(plan, today).map((s) => s.key)];
+  const sessions = [...(plan?.sessions ?? [])].sort((a, b) => Number(todayKeys.includes(b.key)) - Number(todayKeys.includes(a.key)));
+  const when = (s: PlanSession) => (todayKeys.includes(s.key) ? "Hoy" : s.weekday ? WEEKDAY_LONG[s.weekday - 1] : "Sin día fijo");
 
   return (
-    <div className="animate-rise">
-      <PageHeader title="Entrenar" subtitle={plan ? plan.name : "Sin plan activo"} />
-      {!plan ? (
-        <Card>
-          <EmptyState
-            icon={<Dumbbell className="size-6" />}
-            title="Aún no tienes un plan"
-            action={
-              <div className="flex flex-wrap justify-center gap-2">
-                <LinkButton href="/rutinas">Elegir rutina</LinkButton>
-                <Button variant="outline" onClick={() => start(null)}>
-                  Entrenamiento libre
-                </Button>
-              </div>
-            }
-          >
-            Elige una de las rutinas reconocidas o entrena libre añadiendo ejercicios.
-          </EmptyState>
-        </Card>
-      ) : (
-        <div className="grid gap-3 md:grid-cols-2">
-          {plan.sessions.map((s) => {
-            const isToday = todays?.key === s.key || todaysExtras.includes(s.key);
-            return (
-              <Card key={s.key} className={isToday ? "ring-2 ring-primary" : ""}>
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap gap-1.5">
-                      {isToday && <Badge tone="primary">Hoy</Badge>}
-                      {s.kind === "cardio" && <Badge tone="violet">Cardio</Badge>}
-                      {(s.optional || s.floating) && <Badge tone="amber">Opcional</Badge>}
-                      {s.extra && <Badge tone="violet">Extra · {PLACE_LABEL[placeOf(s)]}</Badge>}
-                      {s.weekday && <Badge tone="neutral">{WEEKDAY_LONG[s.weekday - 1]}</Badge>}
-                      {plan.rotation === "alternate" && !s.extra && <Badge tone="neutral">Rotación A/B</Badge>}
-                    </div>
-                    <h2 className="mt-2 text-lg font-bold">
-                      {s.key} · {s.name}
-                    </h2>
-                    <p className="text-sm text-muted">{s.focus}</p>
-                    <p className="mt-1 text-xs text-muted">
-                      {s.items.length} ejercicios · ~{estimateMinutes(s)} min
-                    </p>
-                  </div>
-                  <Button variant={isToday ? "primary" : "soft"} onClick={() => start(s)} aria-label={`Iniciar ${s.name}`} className="shrink-0">
-                    {s.kind === "cardio" ? <Footprints className="size-5" /> : <Play className="size-5" />}
-                  </Button>
-                </div>
-              </Card>
-            );
-          })}
-          <Card className="flex items-center justify-between gap-3">
-            <div>
-              <h2 className="font-bold">Entrenamiento libre</h2>
-              <p className="text-sm text-muted">Empieza vacío y añade ejercicios.</p>
-            </div>
-            <Button variant="outline" onClick={() => start(null)} aria-label="Iniciar entrenamiento libre">
-              <Plus className="size-5" />
-            </Button>
-          </Card>
-        </div>
-      )}
+    <div className="animate-rise mx-auto max-w-2xl">
+      <PageHeader title="Entrenar" subtitle="¿Qué vas a hacer?" back={{ href: "/", label: "Hoy" }} />
+      <Card className="!p-0">
+        <ul className="divide-y divide-line">
+          {sessions.map((s) => (
+            <Row key={s.key} label={`Iniciar ${s.name}`} title={s.name} hint={`${when(s)} · ~${estimateMinutes(s)} min`} onClick={() => start(s)} />
+          ))}
+          <Row label="Iniciar entrenamiento libre" title="Entrenamiento libre" hint="Empieza vacío y añade ejercicios" onClick={() => start(null)} />
+        </ul>
+      </Card>
     </div>
+  );
+}
+
+function Row({ label, title, hint, onClick }: { label: string; title: string; hint: string; onClick: () => void }) {
+  return (
+    <li>
+      <button type="button" aria-label={label} onClick={onClick} className="flex min-h-16 w-full items-center gap-3 px-4 py-2.5 text-left transition hover:bg-sunken sm:px-5">
+        <span className="flex-1">
+          <span className="block font-semibold leading-tight">{title}</span>
+          <span className="mt-0.5 block text-sm text-muted first-letter:uppercase">{hint}</span>
+        </span>
+        <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary-soft text-primary-strong">
+          <Play className="size-4" />
+        </span>
+      </button>
+    </li>
   );
 }

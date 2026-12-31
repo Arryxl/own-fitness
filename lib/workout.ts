@@ -1,4 +1,5 @@
 // Building and summarizing workout sessions on the client.
+import { todayISO } from "@/lib/analytics/dates";
 import { exerciseHistory, exerciseTrend, performanceDroppedTwice } from "@/lib/analytics/strength";
 import { formatWeight } from "@/lib/analytics/units";
 import { suggestNext, type ProgressionSuggestion } from "@/lib/analytics/progression";
@@ -12,6 +13,7 @@ export function suggestionFor(
   exercise: Exercise,
   workouts: Workout[],
   record: PersonalRecord | undefined,
+  today: string = todayISO(),
 ): ProgressionSuggestion {
   const history = exerciseHistory(workouts, exercise.id);
   if (item.intensity) {
@@ -25,7 +27,7 @@ export function suggestionFor(
       message: `Carga por porcentaje: ${item.intensity}.${tm ? ` Tu máximo de entrenamiento (TM, 90 % de tu mejor e1RM) ≈ ${formatWeight(tm, exercise.displayUnit)}.` : " Registra una serie pesada para estimar tu TM."}`,
     };
   }
-  return suggestNext({ item, exercise, last: history.at(-1) ?? null, record, droppedTwice: performanceDroppedTwice(history), repUnit: item.repUnit });
+  return suggestNext({ item, exercise, last: history.at(-1) ?? null, record, droppedTwice: performanceDroppedTwice(history), repUnit: item.repUnit, today });
 }
 
 export function blankSet(idx: number, ex: Exercise, weightKg: number | null): WorkoutSet {
@@ -123,4 +125,21 @@ export function estimateMinutes(session: PlanSession): number {
   if (session.estimatedMinutes) return session.estimatedMinutes;
   const sec = session.items.reduce((t, i) => t + i.sets * (45 + i.restSec), 0);
   return Math.round(sec / 60 / 5) * 5;
+}
+
+/** Nobody trains for 12 hours: the session was left open. */
+const STALE_MS = 12 * 3_600_000;
+
+/** Started long ago and never finished (editing a saved session doesn't count). */
+export function isStaleWorkout(w: Pick<Workout, "startedAt" | "endedAt">, now: number = Date.now()): boolean {
+  return w.endedAt == null && now - w.startedAt > STALE_MS;
+}
+
+/**
+ * When a session really ended: a saved one keeps its time after editing, and
+ * one left open ended at its last change, not when it was finally closed.
+ */
+export function endTime(w: Pick<Workout, "startedAt" | "endedAt" | "updatedAt">, now: number = Date.now()): number {
+  if (w.endedAt != null) return w.endedAt;
+  return isStaleWorkout(w, now) ? Math.max(w.startedAt, w.updatedAt) : now;
 }

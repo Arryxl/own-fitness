@@ -5,11 +5,11 @@
  *  - /exercises/*.jpg (demo photos): cache-first in their own cache, as they are viewed.
  *  - /api/* and cross-origin requests: never cached.
  */
-const VERSION = "v4";
+const VERSION = "v5";
 const PAGES = `ironlog-pages-${VERSION}`;
 const STATIC = `ironlog-static-${VERSION}`;
 const MEDIA = `ironlog-media-${VERSION}`;
-const ROUTES = ["/", "/semana", "/entrenar", "/progreso", "/coach", "/mas", "/rutinas", "/medidas", "/actividad", "/nutricion", "/ejercicios", "/planes", "/marcas", "/historial", "/ajustes", "/login", "/privacidad"];
+const ROUTES = ["/", "/semana", "/entrenar", "/progreso", "/coach", "/rutinas", "/actividad", "/nutricion", "/ejercicios", "/planes", "/marcas", "/ajustes", "/login", "/privacidad"];
 const MAX_STATIC = 400;
 const MAX_MEDIA = 300;
 

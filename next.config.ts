@@ -34,6 +34,14 @@ const nextConfig: NextConfig = {
       },
     },
   },
+  // Screens that now live inside another one: old links and shortcuts keep working.
+  async redirects() {
+    return [
+      { source: "/mas", destination: "/ajustes", permanent: false },
+      { source: "/medidas", destination: "/progreso?v=cuerpo", permanent: false },
+      { source: "/historial", destination: "/progreso?v=historial", permanent: false },
+    ];
+  },
   async headers() {
     return [
       { source: "/:path*", headers: securityHeaders },

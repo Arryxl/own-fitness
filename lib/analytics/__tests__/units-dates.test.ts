@@ -20,6 +20,7 @@ describe("units", () => {
   it("formats in the exercise's unit", () => {
     expect(formatWeight(lbToKg(30), "lb")).toBe("30 lb");
     expect(formatWeight(10, "kg")).toBe("10 kg");
+    expect(formatWeight(12.5, "kg")).toBe("12,5 kg");
     expect(formatWeight(null, "kg")).toBe("—");
   });
 });

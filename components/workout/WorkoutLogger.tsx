@@ -1,17 +1,17 @@
 "use client";
 
-import { Clock, Flag, Plus, Trophy, Trash2 } from "lucide-react";
+import { Clock, Plus, Trophy, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useData } from "@/components/providers/DataProvider";
 import { useToast } from "@/components/providers/ToastProvider";
-import { Button, Card, ProgressBar, Sheet, TextArea } from "@/components/ui";
+import { Button, Card, Disclosure, ProgressBar, Sheet, TextArea } from "@/components/ui";
 import { e1rm, exerciseHistory, workingSets } from "@/lib/analytics/strength";
 import { formatWeight, round } from "@/lib/analytics/units";
 import { putDoc, removeDoc } from "@/lib/db/write";
 import { fmtDuration, fmtNum } from "@/lib/format";
 import { computeWeeklyStats } from "@/lib/stats";
 import type { Exercise, SubstitutionReason, WeightUnit, Workout, WorkoutEntry } from "@/lib/types";
-import { DEFAULT_ITEM, blankSet, planItemFor, suggestionFor, workoutProgress } from "@/lib/workout";
+import { DEFAULT_ITEM, blankSet, endTime, planItemFor, suggestionFor, workoutProgress } from "@/lib/workout";
 import { createCustomExercise, saveOverride } from "@/lib/db/overrides";
 import { ExerciseCard } from "./ExerciseCard";
 import { ExercisePicker } from "./ExercisePicker";
@@ -143,11 +143,13 @@ export function WorkoutLogger({ initial }: { initial: Workout }) {
   }
 
   const progress = workoutProgress(w);
-  const elapsed = now - w.startedAt;
+  // A saved session being corrected: it already has its duration and can't be discarded by mistake.
+  const editing = w.endedAt != null;
+  const elapsed = endTime(w, now) - w.startedAt;
 
   return (
-    <div className="space-y-3">
-      <Card className="sticky top-2 z-20 !p-3 lg:top-4">
+    <div className="mx-auto max-w-2xl space-y-3">
+      <Card className="sticky top-[max(0.5rem,env(safe-area-inset-top))] z-20 !p-3 lg:top-4">
         <div className="flex items-center gap-3">
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-lg font-extrabold leading-tight">{w.sessionName}</h1>
@@ -156,7 +158,7 @@ export function WorkoutLogger({ initial }: { initial: Workout }) {
             </p>
           </div>
           <Button size="sm" onClick={() => setFinishing(true)}>
-            <Flag className="size-4" /> Terminar
+            {editing ? "Guardar" : "Terminar"}
           </Button>
         </div>
         <div className="mt-2">
@@ -198,16 +200,15 @@ export function WorkoutLogger({ initial }: { initial: Workout }) {
         <Plus className="size-5" /> Añadir ejercicio
       </Button>
 
-      <Card>
-        <label className="text-sm font-semibold" htmlFor="session-notes">
-          Notas de la sesión
-        </label>
-        <TextArea id="session-notes" className="mt-2" placeholder="¿Cómo te sentiste? Sueño, energía, molestias…" value={w.notes} onChange={(e) => update({ ...w, notes: e.target.value })} />
-      </Card>
+      <Disclosure title="Notas de la sesión">
+        <TextArea aria-label="Notas de la sesión" placeholder="¿Cómo te sentiste? Sueño, energía, molestias…" value={w.notes} onChange={(e) => update({ ...w, notes: e.target.value })} />
+      </Disclosure>
 
-      <Button variant="danger" className="w-full" onClick={() => setDiscarding(true)}>
-        <Trash2 className="size-4" /> Descartar sesión
-      </Button>
+      {!editing && (
+        <Button variant="ghost" className="w-full !text-danger" onClick={() => setDiscarding(true)}>
+          <Trash2 className="size-4" /> Descartar sesión
+        </Button>
+      )}
 
       {rest && <div className="h-28" aria-hidden />}
       <RestTimer rest={rest} onChange={setRest} />
@@ -253,7 +254,7 @@ export function WorkoutLogger({ initial }: { initial: Workout }) {
       <ExercisePicker open={picker} onClose={() => setPicker(false)} exercises={data.exercises.filter((e) => e.available)} onPick={addExercise} />
 
       <FinishSheet open={finishing} onClose={() => setFinishing(false)} workout={w} others={others} now={now} onSave={(effort) => {
-        const done: Workout = { ...w, status: "completed", endedAt: Date.now(), effort, updatedAt: Date.now() };
+        const done: Workout = { ...w, status: "completed", endedAt: endTime(w), effort, updatedAt: Date.now() };
         // Remove sets that were never touched so they don't pollute history.
         done.entries = done.entries
           .map((e) => ({ ...e, sets: e.sets.filter((s) => s.done || s.reps != null).map((s, k) => ({ ...s, idx: k })) }))
@@ -282,7 +283,7 @@ export function WorkoutLogger({ initial }: { initial: Workout }) {
         writeJSON(REST_KEY, null);
         // No navigation: offline it would need the network. Once the workout is
         // completed, /entrenar re-renders into the session picker by itself.
-        toast("Sesión guardada 💪", "success");
+        toast("Sesión guardada", "success");
       }} />
 
       <Sheet
@@ -346,7 +347,7 @@ function FinishSheet({
       const prev = Math.max(0, ...hist.map((h) => h.e1rmKg ?? 0));
       if (best > 0 && hist.length > 0 && best > prev) {
         const ex = data.exerciseMap.get(e.exerciseId);
-        prs.push(`${e.nameSnapshot}: e1RM ${formatWeight(best, ex?.displayUnit ?? "kg")}`);
+        prs.push(`${e.nameSnapshot}: máximo estimado ${formatWeight(best, ex?.displayUnit ?? "kg")}`);
       }
     }
     return { sets, tonnage: round(tonnage, 0), prs };
@@ -374,7 +375,7 @@ function FinishSheet({
           <div className="text-xs text-muted">kg movidos</div>
         </div>
         <div className="rounded-2xl bg-sunken p-3">
-          <div className="num text-xl font-extrabold">{fmtDuration(now - workout.startedAt)}</div>
+          <div className="num text-xl font-extrabold">{fmtDuration(endTime(workout, now) - workout.startedAt)}</div>
           <div className="text-xs text-muted">duración</div>
         </div>
       </div>

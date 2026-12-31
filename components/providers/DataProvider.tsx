@@ -1,7 +1,8 @@
 "use client";
 
 import { createContext, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
-import { addDays, todayISO } from "@/lib/analytics/dates";
+import { addDays, parseISODate, todayISO } from "@/lib/analytics/dates";
+import { isFreshSuggestion } from "@/lib/analytics/status";
 import { mergeExercises, mergeFoods } from "@/lib/catalog";
 import { openLocalDb } from "@/lib/db/client";
 import type { LocalDb } from "@/lib/db/local";
@@ -24,6 +25,7 @@ import type {
   Profile,
   Workout,
 } from "@/lib/types";
+import { useToday } from "@/lib/hooks/useToday";
 import { useAuth } from "./AuthProvider";
 
 export interface Catalog {
@@ -132,8 +134,10 @@ export function DataProvider({ children }: { children: ReactNode }) {
   const pending = db?.pending ?? 0;
   const cat = db?.catalog ?? null;
 
+  const { today } = useToday();
   const value = useMemo<AppData | null>(() => {
     void version;
+    const now = parseISODate(today).getTime();
     if (!uid) return null;
     const p = profile;
     const catalog: Catalog = {
@@ -165,12 +169,12 @@ export function DataProvider({ children }: { children: ReactNode }) {
       foods: mergeFoods(catalog.foods, userFoods),
       userFoods: new Map(userFoods.map((f) => [f.id, f])),
       reports: [...allReports].sort(newestFirst).slice(0, 12),
-      proposals: allProposals.filter((x) => x.status === "pending"),
-      pendingMemories: allMemories.filter((x) => x.status === "pending"),
+      proposals: allProposals.filter((x) => x.status === "pending" && isFreshSuggestion(x, now)),
+      pendingMemories: allMemories.filter((x) => x.status === "pending" && isFreshSuggestion(x, now)),
       ready: synced && catalog.ready,
       hasPendingWrites: pending > 0,
     };
-  }, [uid, version, profile, synced, pending, cat, overrides, plans, recordDocs, workouts, bodyMetrics, activity, meals, userFoods, allReports, allProposals, allMemories]);
+  }, [uid, today, version, profile, synced, pending, cat, overrides, plans, recordDocs, workouts, bodyMetrics, activity, meals, userFoods, allReports, allProposals, allMemories]);
 
   return (
     <DbCtx.Provider value={db}>

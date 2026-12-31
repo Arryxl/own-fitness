@@ -1,47 +1,65 @@
 "use client";
 
-import { Dumbbell, Sparkles, TrendingDown, TrendingUp } from "lucide-react";
-import Link from "next/link";
-import { useMemo, useState } from "react";
+import { Dumbbell, Plus, Scale, Trash2 } from "lucide-react";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useMemo, useState } from "react";
 import { AttendanceHeatmap } from "@/components/charts/AttendanceHeatmap";
 import { LinesChart, TrendChart } from "@/components/charts/Charts";
 import { VolumeBars } from "@/components/charts/VolumeBars";
+import { HistoryView } from "@/components/progress/HistoryView";
 import { useData } from "@/components/providers/DataProvider";
-import { Badge, Card, CardHeader, EmptyState, PageHeader, ProgressBar, Segmented, Select, Stat } from "@/components/ui";
-import { addDays, lastWeekStarts, weekStart } from "@/lib/analytics/dates";
+import { WeightSheet } from "@/components/today/QuickLog";
+import { Button, Card, CardHeader, Disclosure, EmptyState, IconButton, LinkList, PageHeader, Segmented, Select, Stat } from "@/components/ui";
 import { summarizeAttendance, weeklyAttendance } from "@/lib/analytics/attendance";
 import { dailyMeans, measurementChange, movingAverage7d, weightTrend } from "@/lib/analytics/bodyweight";
+import { addDays, daysBetween, lastWeekStarts, tsToISODate, weekStart } from "@/lib/analytics/dates";
 import { nutritionSummary, proteinTarget } from "@/lib/analytics/nutrition";
+import { spanText } from "@/lib/analytics/status";
 import { exerciseHistory, exerciseTrend } from "@/lib/analytics/strength";
-import { formatWeight, fromKg, round } from "@/lib/analytics/units";
+import { fromKg, round } from "@/lib/analytics/units";
 import { setsByMuscle } from "@/lib/analytics/volume";
-import { VERDICT_LABEL, fmtNum } from "@/lib/format";
+import { removeDoc } from "@/lib/db/write";
+import { fmtNum, fmtShortDate } from "@/lib/format";
 import { useToday } from "@/lib/hooks/useToday";
 
-type Tab = "summary" | "strength" | "body" | "volume";
+const TABS = [
+  { value: "resumen", label: "Resumen" },
+  { value: "fuerza", label: "Fuerza" },
+  { value: "cuerpo", label: "Cuerpo" },
+  { value: "historial", label: "Historial" },
+] as const;
+type Tab = (typeof TABS)[number]["value"];
+
+const signed = (n: number, digits = 1) => `${n > 0 ? "+" : ""}${fmtNum(n, digits)}`;
 
 export default function ProgressPage() {
-  const [tab, setTab] = useState<Tab>("summary");
   return (
-    <div className="animate-rise space-y-4">
-      <PageHeader title="Progreso" subtitle="Tus números reales, sin adornos" />
-      <Segmented
-        label="Sección"
-        value={tab}
-        onChange={setTab}
-        options={[
-          { value: "summary", label: "Resumen" },
-          { value: "strength", label: "Fuerza" },
-          { value: "body", label: "Cuerpo" },
-          { value: "volume", label: "Volumen" },
-        ]}
-      />
-      {tab === "summary" && <Summary />}
-      {tab === "strength" && <Strength />}
-      {tab === "body" && <Body />}
-      {tab === "volume" && <Volume />}
+    <Suspense>
+      <Progress />
+    </Suspense>
+  );
+}
+
+function Progress() {
+  // The tab lives in the address, so other screens can link to it and "back" works.
+  const v = useSearchParams().get("v");
+  const tab: Tab = TABS.find((t) => t.value === v)?.value ?? "resumen";
+  return (
+    <div className="animate-rise mx-auto max-w-3xl space-y-3">
+      <PageHeader title="Progreso" />
+      <Segmented label="Sección" value={tab} onChange={(t: Tab) => window.history.replaceState(null, "", t === "resumen" ? "/progreso" : `/progreso?v=${t}`)} options={[...TABS]} />
+      {tab === "resumen" && <Summary />}
+      {tab === "fuerza" && <Strength />}
+      {tab === "cuerpo" && <Body />}
+      {tab === "historial" && <HistoryView />}
     </div>
   );
+}
+
+/** "hace 2 meses" next to a value that is no longer recent. */
+function age(date: string | undefined, today: string): string | null {
+  const days = date ? daysBetween(date, today) : 0;
+  return days > 10 ? `hace ${spanText(days)}` : null;
 }
 
 function Summary() {
@@ -54,256 +72,180 @@ function Summary() {
   const att = summarizeAttendance(weeks);
   const current = weeks.at(-1)!;
   const weights = useMemo(() => dailyMeans(data.bodyMetrics, "weightKg"), [data.bodyMetrics]);
-  const trend = weightTrend(weights);
-  const waist = measurementChange(dailyMeans(data.bodyMetrics, "waistCm").filter((w) => w.date >= addDays(today, -56)));
-  const weekSets = useMemo(
-    () => setsByMuscle(data.workouts.filter((w) => w.date >= weekStart(today)), data.exerciseMap),
-    [data.workouts, data.exerciseMap, today],
-  );
+  const trend = weightTrend(weights, 21, today);
+  const waists = dailyMeans(data.bodyMetrics, "waistCm");
+  const waist = measurementChange(waists.filter((w) => w.date >= addDays(today, -56)));
   const target = proteinTarget(data.profile?.proteinTargetG, trend.avg7d ?? data.profile?.startWeightKg);
   const nutrition = nutritionSummary(
     data.meals.filter((m) => m.date >= addDays(today, -6)),
     target,
   );
-  const best = useMemo(() => {
-    const ids = new Set(data.workouts.flatMap((w) => w.entries.map((e) => e.exerciseId)));
-    return [...ids]
-      .map((id) => ({ ex: data.exerciseMap.get(id), t: exerciseTrend(exerciseHistory(data.workouts, id)) }))
-      .filter((x) => x.ex?.isCompound && x.t.bestE1rmKg)
-      .sort((a, b) => (b.t.e1rmChangePct ?? -999) - (a.t.e1rmChangePct ?? -999))
-      .slice(0, 6);
-  }, [data.workouts, data.exerciseMap]);
-  const report = data.reports[0];
-  const chart = useMemo(() => {
-    const ma = new Map(movingAverage7d(weights).map((d) => [d.date, d.value]));
-    return weights.filter((d) => d.date >= addDays(today, -60)).map((d) => ({ date: d.date, value: round(d.value, 1), avg: ma.get(d.date) ?? null }));
-  }, [weights, today]);
 
   return (
-    <div className="grid gap-4 lg:grid-cols-3">
+    <>
       <Card>
-        <CardHeader title="Cumplimiento semanal" />
-        <p className="num text-3xl font-extrabold">
-          {current.attended}/{current.planned}
-          <span className="ml-1 text-base font-semibold text-muted">esta semana</span>
-        </p>
-        <div className="mt-3">
-          <ProgressBar value={current.planned ? current.attended / current.planned : 0} label="Sesiones de esta semana" />
-        </div>
-        <p className="mt-2 text-sm text-muted">
-          {att.compliancePct ?? "—"} % en 8 semanas · racha de {att.streakWeeks} sem
-        </p>
-      </Card>
-      <Card>
-        <CardHeader title="Peso (promedio 7 d)" />
-        <p className="num text-3xl font-extrabold">
-          {fmtNum(trend.avg7d, 1)}
-          <span className="ml-1 text-base font-semibold text-muted">kg</span>
-        </p>
-        <p className="mt-1 flex items-center gap-1 text-sm text-muted">
-          {trend.ratePerWeek != null && (trend.ratePerWeek >= 0 ? <TrendingUp className="size-4" /> : <TrendingDown className="size-4" />)}
-          {trend.ratePerWeek == null ? "Faltan datos para la tendencia" : `${trend.ratePerWeek > 0 ? "+" : ""}${fmtNum(trend.ratePerWeek, 2)} kg/sem · ${fmtNum(trend.pctPerWeek, 2)} %`}
-        </p>
-      </Card>
-      <Card>
-        <CardHeader title="Cintura (8 semanas)" />
-        <p className="num text-3xl font-extrabold">
-          {fmtNum(waist.last?.value, 1)}
-          <span className="ml-1 text-base font-semibold text-muted">cm</span>
-        </p>
-        <p className="mt-1 text-sm text-muted">{waist.change == null ? "Mide cada semana para ver el cambio" : `${waist.change > 0 ? "+" : ""}${fmtNum(waist.change, 1)} cm`}</p>
-      </Card>
-
-      <Card className="lg:col-span-2">
-        <CardHeader title="Tendencia de peso" subtitle="Puntos = pesajes · línea = promedio de 7 días" />
-        {chart.length ? <TrendChart data={chart} unit="kg" dotsLabel="Peso" /> : <EmptyState title="Sin pesajes" />}
-      </Card>
-      <Card>
-        <CardHeader title="Proteína (7 días)" />
-        <p className="num text-3xl font-extrabold">
-          {fmtNum(nutrition.avgProteinG, 0)}
-          <span className="ml-1 text-base font-semibold text-muted">g/día</span>
-        </p>
-        <p className="mt-1 text-sm text-muted">
-          Meta {target ?? "—"} g · {nutrition.daysHitTarget}/{nutrition.daysLogged} días cumplidos
-        </p>
-        <div className="mt-3">
-          <ProgressBar value={target && nutrition.avgProteinG ? nutrition.avgProteinG / target : 0} color="var(--accent)" label="Proteína media vs meta" />
+        <div className="grid grid-cols-2 gap-x-4 gap-y-5 sm:grid-cols-4">
+          <Stat label="Sesiones esta semana" value={`${current.attended}/${current.planned}`} hint={`Racha: ${att.streakWeeks} sem`} />
+          <Stat label="Peso" value={fmtNum(trend.avg7d, 1)} unit="kg" hint={age(weights.at(-1)?.date, today) ?? (trend.ratePerWeek == null ? "promedio 7 días" : `${signed(trend.ratePerWeek, 2)} kg/sem`)} />
+          <Stat label="Cintura" value={fmtNum(waists.at(-1)?.value, 1)} unit="cm" hint={age(waists.at(-1)?.date, today) ?? (waist.change == null ? "mídela cada semana" : `${signed(waist.change)} cm en 8 sem`)} />
+          <Stat label="Proteína (7 días)" value={fmtNum(nutrition.avgProteinG, 0)} unit="g/día" hint={target ? `meta ${target} g` : undefined} />
         </div>
       </Card>
-
-      <Card className="lg:col-span-2">
-        <CardHeader title="Volumen de esta semana" subtitle="Series duras por músculo vs objetivo 12-20" />
-        <VolumeBars sets={weekSets} />
-      </Card>
       <Card>
-        <CardHeader title="Mejores levantamientos" subtitle="e1RM estimado (Epley)" />
-        {best.length === 0 ? (
-          <EmptyState icon={<Dumbbell className="size-6" />} title="Aún sin datos" />
-        ) : (
-          <ul className="space-y-2.5">
-            {best.map(({ ex, t }) => (
-              <li key={ex!.id} className="flex items-center gap-2 text-sm">
-                <span className="min-w-0 flex-1 truncate">{ex!.name}</span>
-                <span className="num font-semibold">{formatWeight(t.bestE1rmKg, ex!.displayUnit)}</span>
-                {t.e1rmChangePct != null && <Badge tone={t.e1rmChangePct > 0 ? "primary" : t.e1rmChangePct < 0 ? "danger" : "neutral"}>{t.e1rmChangePct > 0 ? "+" : ""}{fmtNum(t.e1rmChangePct, 0)}%</Badge>}
-              </li>
-            ))}
-          </ul>
-        )}
-      </Card>
-
-      <Card className="lg:col-span-2">
-        <CardHeader title="Asistencia" />
+        <CardHeader title="Asistencia" subtitle={att.compliancePct == null ? undefined : `${att.compliancePct} % de lo planeado en 8 semanas`} />
         <AttendanceHeatmap weeks={weeks} today={today} />
       </Card>
-      <Card>
-        <CardHeader title="Último informe del coach" action={report && <Badge tone={VERDICT_LABEL[report.verdict].tone}>{VERDICT_LABEL[report.verdict].text}</Badge>} />
-        <p className="line-clamp-5 text-sm text-muted">{report?.summary ?? "Aún no hay informes."}</p>
-        <Link href="/coach" className="mt-3 inline-flex items-center gap-1 text-sm font-semibold text-primary">
-          <Sparkles className="size-4" /> Ir al coach
-        </Link>
-      </Card>
-    </div>
+    </>
   );
 }
 
 function Strength() {
   const data = useData();
+  const { today } = useToday();
   const done = useMemo(() => {
-    const ids = new Set(data.workouts.filter((w) => w.status === "completed").flatMap((w) => w.entries.map((e) => e.exerciseId)));
-    return [...ids].map((id) => data.exerciseMap.get(id)).filter((e) => !!e).sort((a, b) => a!.name.localeCompare(b!.name, "es"));
+    const last = new Map<string, string>();
+    for (const w of data.workouts) if (w.status === "completed") for (const e of w.entries) last.set(e.exerciseId, w.date);
+    // Most recent first: the exercise someone looks for is usually the one just done.
+    return [...last].sort((a, b) => (a[1] < b[1] ? 1 : a[1] > b[1] ? -1 : 0)).flatMap(([id]) => data.exerciseMap.get(id) ?? []);
   }, [data.workouts, data.exerciseMap]);
-  const [id, setId] = useState(done[0]?.id ?? "");
+  const [picked, setPicked] = useState<string | null>(null);
+  const id = picked ?? done[0]?.id ?? "";
   const ex = data.exerciseMap.get(id);
   const history = useMemo(() => (id ? exerciseHistory(data.workouts, id) : []), [data.workouts, id]);
   const t = exerciseTrend(history);
   const unit = ex?.displayUnit ?? "kg";
-
-  if (done.length === 0) return <Card><EmptyState icon={<Dumbbell className="size-6" />} title="Registra tu primera sesión para ver la fuerza" /></Card>;
+  const shown = (kg: number | null) => (kg ? round(fromKg(kg, unit), 1) : null);
+  const loaded = history.some((h) => h.e1rmKg);
+  const weekSets = (monday: string) =>
+    setsByMuscle(
+      data.workouts.filter((w) => w.date >= monday && w.date <= addDays(monday, 6)),
+      data.exerciseMap,
+    );
 
   return (
-    <div className="space-y-4">
-      <Select aria-label="Ejercicio" value={id} onChange={(e) => setId(e.target.value)}>
-        {done.map((e) => (
-          <option key={e!.id} value={e!.id}>
-            {e!.name}
-          </option>
-        ))}
-      </Select>
+    <>
       <Card>
-        <div className="mb-3 grid grid-cols-3 gap-3">
-          <Stat label="Mejor e1RM" value={t.bestE1rmKg ? round(fromKg(t.bestE1rmKg, unit), 1) : "—"} unit={unit} />
-          <Stat label="Cambio" value={t.e1rmChangePct == null ? "—" : `${t.e1rmChangePct > 0 ? "+" : ""}${fmtNum(t.e1rmChangePct, 1)}`} unit="%" />
-          <Stat label="Sesiones" value={t.sessions} />
-        </div>
-        <LinesChart
-          unit={unit}
-          data={history.map((h) => ({
-            date: h.date,
-            e1rm: h.e1rmKg ? round(fromKg(h.e1rmKg, unit), 1) : null,
-            top: h.topWeightKg ? round(fromKg(h.topWeightKg, unit), 1) : null,
-            reps: h.totalReps,
-          }))}
-          lines={
-            history.some((h) => h.e1rmKg)
-              ? [
-                  { key: "e1rm", label: "e1RM", color: "var(--primary)" },
-                  { key: "top", label: "Carga máx.", color: "var(--accent)", dashed: true },
-                ]
-              : [{ key: "reps", label: "Reps totales", color: "var(--primary)" }]
-          }
-        />
-        <p className="mt-2 text-xs text-muted">e1RM = estimación (Epley); solo de este ejercicio concreto, sin mezclar sustitutos.</p>
+        {done.length === 0 ? (
+          <EmptyState icon={<Dumbbell className="size-6" />} title="Registra tu primera sesión para ver tu fuerza" />
+        ) : (
+          <>
+            <Select aria-label="Ejercicio" value={id} onChange={(e) => setPicked(e.target.value)}>
+              {done.map((e) => (
+                <option key={e.id} value={e.id}>
+                  {e.name}
+                </option>
+              ))}
+            </Select>
+            <div className="my-4 grid grid-cols-3 gap-3">
+              {loaded ? <Stat label="Máximo estimado" value={fmtNum(shown(t.bestE1rmKg))} unit={unit} /> : <Stat label="Reps última vez" value={t.lastTotalReps ?? "—"} />}
+              <Stat label="Cambio" value={t.e1rmChangePct == null ? "—" : signed(t.e1rmChangePct)} unit="%" />
+              <Stat label="Sesiones" value={t.sessions} />
+            </div>
+            <LinesChart
+              unit={loaded ? unit : "reps"}
+              data={history.map((h) => ({ date: h.date, e1rm: shown(h.e1rmKg), reps: h.totalReps }))}
+              lines={[loaded ? { key: "e1rm", label: "Máximo estimado", color: "var(--primary)" } : { key: "reps", label: "Reps totales", color: "var(--primary)" }]}
+            />
+            <ul className="mt-3 divide-y divide-line border-t border-line text-sm">
+              {history.slice(-5).reverse().map((h) => (
+                <li key={h.workoutId} className="flex items-start gap-3 py-2.5">
+                  <span className="w-20 shrink-0 text-muted">{fmtShortDate(h.date)}</span>
+                  <span className="num flex-1">{h.sets.map((s) => `${s.reps}${s.weightKg ? `×${fmtNum(shown(s.weightKg))}` : ""}`).join(" · ")}</span>
+                </li>
+              ))}
+            </ul>
+            <p className="mt-2 text-xs text-muted">El máximo de 1 repetición es una estimación (fórmula de Epley).</p>
+          </>
+        )}
       </Card>
-      <Card>
-        <CardHeader title="Sesiones" />
-        <ul className="divide-y divide-line text-sm">
-          {[...history].reverse().map((h) => (
-            <li key={h.workoutId + h.date} className="flex min-h-11 items-center gap-2">
-              <span className="w-20 shrink-0 text-muted">{h.date.slice(5)}</span>
-              <span className="num min-w-0 flex-1 truncate">{h.sets.map((s) => `${s.reps}${s.weightKg ? `×${round(fromKg(s.weightKg, unit), 1)}` : ""}`).join(" · ")}</span>
-              {h.substituted && <Badge tone="violet">Sustituto</Badge>}
-            </li>
-          ))}
-        </ul>
-      </Card>
-    </div>
+      <Disclosure title="Series por músculo" hint="Esta semana">
+        <VolumeBars sets={weekSets(weekStart(today))} />
+      </Disclosure>
+      <Disclosure title="Series por músculo" hint="Semana pasada">
+        <VolumeBars sets={weekSets(addDays(weekStart(today), -7))} />
+      </Disclosure>
+      <LinkList items={[{ href: "/marcas", label: "Mis marcas", hint: "Cargas iniciales y mejores registros" }]} />
+    </>
   );
 }
+
+const MEASURES = [
+  { key: "waistCm", label: "Cintura" },
+  { key: "chestCm", label: "Pecho" },
+  { key: "armCm", label: "Brazo" },
+] as const;
 
 function Body() {
   const data = useData();
   const { today } = useToday();
-  const series = (field: "chestCm" | "armCm" | "waistCm") => dailyMeans(data.bodyMetrics, field).map((d) => ({ date: d.date, value: d.value, avg: d.value }));
-  const weights = dailyMeans(data.bodyMetrics, "weightKg");
-  const ma = new Map(movingAverage7d(weights).map((d) => [d.date, d.value]));
-  const w = weights.filter((d) => d.date >= addDays(today, -365)).map((d) => ({ date: d.date, value: round(d.value, 1), avg: ma.get(d.date) ?? null }));
-  return (
-    <div className="grid gap-4 lg:grid-cols-2">
-      <Card className="lg:col-span-2">
-        <CardHeader title="Peso (1 año)" />
-        {w.length ? <TrendChart data={w} unit="kg" dotsLabel="Peso" height={260} /> : <EmptyState title="Sin pesajes" />}
-      </Card>
-      {(
-        [
-          ["waistCm", "Cintura", "var(--violet)"],
-          ["chestCm", "Pecho", "var(--primary)"],
-          ["armCm", "Brazo", "var(--accent)"],
-        ] as const
-      ).map(([f, label, color]) => {
-        const s = series(f);
-        return (
-          <Card key={f}>
-            <CardHeader title={`${label} (cm)`} />
-            {s.length ? <TrendChart data={s} unit="cm" dotsLabel={label} lineLabel={label} color={color} dotColor={color} /> : <EmptyState title={`Sin medidas de ${label.toLowerCase()}`} />}
-          </Card>
-        );
-      })}
-    </div>
-  );
-}
+  const [adding, setAdding] = useState(false);
+  const [range, setRange] = useState<"30" | "90" | "365">("90");
+  const weights = useMemo(() => dailyMeans(data.bodyMetrics, "weightKg"), [data.bodyMetrics]);
+  const trend = weightTrend(weights, 21, today);
+  const chart = useMemo(() => {
+    const avg = new Map(movingAverage7d(weights).map((d) => [d.date, d.value]));
+    return weights.filter((d) => d.date >= addDays(today, -Number(range))).map((d) => ({ date: d.date, value: round(d.value, 1), avg: avg.get(d.date) ?? null }));
+  }, [weights, range, today]);
+  const recent = [...data.bodyMetrics].reverse().slice(0, 15);
 
-function Volume() {
-  const data = useData();
-  const { today } = useToday();
-  const [which, setWhich] = useState<"this" | "last">("this");
-  const ws = which === "this" ? weekStart(today) : addDays(weekStart(today), -7);
-  const sets = useMemo(
-    () => setsByMuscle(data.workouts.filter((w) => w.date >= ws && w.date <= addDays(ws, 6)), data.exerciseMap),
-    [data.workouts, data.exerciseMap, ws],
-  );
-  const history = useMemo(
-    () =>
-      lastWeekStarts(today, 8).map((start) => {
-        const s = setsByMuscle(data.workouts.filter((w) => w.date >= start && w.date <= addDays(start, 6)), data.exerciseMap);
-        return { date: start, chest: s.chest ?? 0, back: s.back ?? 0, side_delts: s.side_delts ?? 0, triceps: s.triceps ?? 0 };
-      }),
-    [data.workouts, data.exerciseMap, today],
-  );
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
+    <>
+      <Button className="w-full" onClick={() => setAdding(true)}>
+        <Plus className="size-5" /> Nueva medida
+      </Button>
       <Card>
-        <CardHeader
-          title="Series duras por músculo"
-          action={<Segmented label="Semana" className="w-52" value={which} onChange={setWhich} options={[{ value: "this", label: "Esta" }, { value: "last", label: "Anterior" }]} />}
-        />
-        <VolumeBars sets={sets} />
-      </Card>
-      <Card>
-        <CardHeader title="Prioridades (8 semanas)" subtitle="Pecho, espalda, hombro lateral y tríceps" />
-        <LinesChart
-          unit="series"
-          data={history}
-          lines={[
-            { key: "chest", label: "Pecho", color: "var(--primary)" },
-            { key: "back", label: "Espalda", color: "var(--violet)" },
-            { key: "side_delts", label: "Hombro lateral", color: "var(--accent)" },
-            { key: "triceps", label: "Tríceps", color: "var(--amber)" },
+        <div className="mb-4 grid grid-cols-2 gap-3">
+          <Stat label="Peso (promedio 7 días)" value={fmtNum(trend.avg7d, 1)} unit="kg" hint={age(weights.at(-1)?.date, today)} />
+          <Stat label="Ritmo" value={trend.ratePerWeek == null ? "—" : signed(trend.ratePerWeek, 2)} unit={trend.ratePerWeek == null ? undefined : "kg/sem"} hint={trend.ratePerWeek == null ? "Pésate varias veces en 1-2 semanas" : undefined} />
+        </div>
+        {chart.length ? (
+          <TrendChart data={chart} unit="kg" dotsLabel="Peso" />
+        ) : (
+          <EmptyState icon={<Scale className="size-6" />} title="Sin pesajes en este periodo">
+            Pésate por la mañana, antes de comer.
+          </EmptyState>
+        )}
+        <Segmented
+          label="Periodo"
+          className="mt-3"
+          value={range}
+          onChange={setRange}
+          options={[
+            { value: "30", label: "30 días" },
+            { value: "90", label: "3 meses" },
+            { value: "365", label: "1 año" },
           ]}
         />
-        <p className="mt-2 text-xs text-muted">Objetivo de referencia 12-20 series/semana por músculo; marcamos menos de 10 o más de 22.</p>
       </Card>
-    </div>
+      {MEASURES.map(({ key, label }) => {
+        const s = dailyMeans(data.bodyMetrics, key);
+        if (!s.length) return null;
+        const change = measurementChange(s).change;
+        return (
+          <Disclosure key={key} title={`${label}: ${fmtNum(s.at(-1)!.value, 1)} cm`} hint={change == null ? "Primera medida" : `${signed(change)} cm desde el ${fmtShortDate(s[0].date)}`}>
+            <TrendChart data={s.map((d) => ({ date: d.date, value: d.value, avg: d.value }))} unit="cm" dotsLabel={label} lineLabel={label} dotColor="var(--primary)" />
+          </Disclosure>
+        );
+      })}
+      {recent.length > 0 && (
+        <Disclosure title="Registros" hint="Los últimos 15">
+          <ul className="divide-y divide-line text-sm">
+            {recent.map((m) => (
+              <li key={m.id} className="flex min-h-12 items-center gap-3">
+                <span className="w-16 shrink-0 text-muted">{fmtShortDate(tsToISODate(m.ts))}</span>
+                <span className="num flex-1">
+                  {[m.weightKg != null && `${fmtNum(m.weightKg)} kg`, ...MEASURES.map(({ key, label }) => m[key] != null && `${label.toLowerCase()} ${fmtNum(m[key]!)}`)].filter(Boolean).join(" · ")}
+                </span>
+                <IconButton label="Borrar registro" className="size-11 text-muted" onClick={() => removeDoc(data.uid, "bodyMetrics", m.id)}>
+                  <Trash2 className="size-4" />
+                </IconButton>
+              </li>
+            ))}
+          </ul>
+        </Disclosure>
+      )}
+      <LinkList items={[{ href: "/actividad", label: "Pasos y caminata", hint: "Últimos 14 días y meta" }]} />
+      <WeightSheet full open={adding} onClose={() => setAdding(false)} />
+    </>
   );
 }

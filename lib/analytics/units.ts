@@ -34,5 +34,5 @@ export function formatWeight(kg: number | null | undefined, unit: WeightUnit): s
   if (kg == null) return "—";
   const v = fromKg(kg, unit);
   const shown = unit === "lb" ? round(v, 1) : round(v, 2);
-  return `${Number.isInteger(shown) ? shown : shown.toString()} ${unit}`;
+  return `${String(shown).replace(".", ",")} ${unit}`;
 }

@@ -9,6 +9,8 @@ import { MODELS, ai } from "./client";
 // normalized, so cosine similarity is a plain dot product.
 export const EMBED_DIMS = 768;
 const MAX_SCAN = 500;
+/** Conclusions drawn from old reports expire; what the user said about themselves doesn't. */
+const INSIGHT_DAYS = 60;
 
 const KIND_TITLE: Record<MemoryKind, string> = {
   insight: "Conclusión del coach",
@@ -53,7 +55,7 @@ export async function storeMemory(uid: string, input: { id?: string; text: strin
 
 export async function searchMemories(uid: string, query: string, k: number) {
   const docs = listDocs<Memory>(uid, "memories")
-    .filter((m) => m.status === "saved")
+    .filter((m) => m.status === "saved" && (m.kind !== "insight" || m.createdAt > Date.now() - INSIGHT_DAYS * 86_400_000))
     .sort((a, b) => b.createdAt - a.createdAt)
     .slice(0, MAX_SCAN);
   if (docs.length === 0) return [];

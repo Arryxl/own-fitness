@@ -65,7 +65,7 @@ export function SessionEditor({ plan, session, isNew = false, onClose }: { plan:
             </Button>
           )}
           <Button className="flex-1" onClick={save} disabled={d.items.length === 0}>
-            {isNew ? "Añadir a mi semana" : "Guardar"}
+            {isNew ? "Añadir al plan" : "Guardar"}
           </Button>
         </div>
       }
@@ -141,29 +141,29 @@ export function SessionEditor({ plan, session, isNew = false, onClose }: { plan:
         <p className="pt-1 text-sm font-semibold">Ejercicios</p>
         {d.items.map((it, i) => (
           <div key={i} className="rounded-2xl border border-line bg-surface-strong p-3">
-            <div className="flex items-center gap-1">
-              <span className="min-w-0 flex-1 truncate font-semibold">{data.exerciseMap.get(it.exerciseId)?.name ?? it.exerciseId}</span>
-              <IconButton label="Cambiar ejercicio" className="size-10" onClick={() => setPicker({ mode: "swap", index: i })}>
+            <p className="font-semibold leading-tight">{data.exerciseMap.get(it.exerciseId)?.name ?? it.exerciseId}</p>
+            <div className="mt-1 flex items-center gap-1">
+              <IconButton label="Cambiar ejercicio" className="size-11" onClick={() => setPicker({ mode: "swap", index: i })}>
                 <RefreshCw className="size-4" />
               </IconButton>
-              <IconButton label="Subir" className="size-10" onClick={() => move(i, -1)} disabled={i === 0}>
+              <IconButton label="Subir" className="size-11" onClick={() => move(i, -1)} disabled={i === 0}>
                 <ArrowUp className="size-4" />
               </IconButton>
-              <IconButton label="Bajar" className="size-10" onClick={() => move(i, 1)} disabled={i === d.items.length - 1}>
+              <IconButton label="Bajar" className="size-11" onClick={() => move(i, 1)} disabled={i === d.items.length - 1}>
                 <ArrowDown className="size-4" />
               </IconButton>
-              <IconButton label="Quitar" className="size-10 text-danger" onClick={() => setD({ ...d, items: d.items.filter((_, j) => j !== i) })}>
+              <IconButton label="Quitar" className="ml-auto size-11 text-danger" onClick={() => setD({ ...d, items: d.items.filter((_, j) => j !== i) })}>
                 <Trash2 className="size-4" />
               </IconButton>
             </div>
-            <div className="mt-2 grid grid-cols-5 gap-2 text-center text-[0.7rem] font-semibold text-muted">
+            <div className="mt-2 grid grid-cols-5 gap-1.5 text-center text-xs font-semibold text-muted">
               {(
                 [
                   ["Series", "sets"],
                   ["Mín", "repMin"],
                   ["Máx", "repMax"],
                   ["RIR", "rirTarget"],
-                  ["Desc. s", "restSec"],
+                  ["Desc.", "restSec"],
                 ] as const
               ).map(([label, key]) => (
                 <label key={key} className="flex flex-col gap-1">
@@ -172,7 +172,7 @@ export function SessionEditor({ plan, session, isNew = false, onClose }: { plan:
                     inputMode="numeric"
                     value={it[key]}
                     onChange={(e) => setItem(i, { [key]: num(e.target.value, it[key]) } as Partial<PlanItem>)}
-                    className="num h-11 rounded-xl border border-line bg-surface text-center text-base font-bold text-ink outline-none focus:border-primary"
+                    className="num h-11 w-full rounded-xl border border-line bg-surface text-center text-base font-bold text-ink outline-none focus:border-primary"
                   />
                 </label>
               ))}

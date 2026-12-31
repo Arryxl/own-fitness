@@ -1,80 +1,80 @@
 "use client";
 
 import clsx from "clsx";
-import { ArrowUp, Loader2, Sparkles, Wrench } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
-import { authedFetch, useAuth } from "@/components/providers/AuthProvider";
-import { useChatMessages } from "@/components/providers/DataProvider";
+import { ArrowUp, Loader2, Plus, X } from "lucide-react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useOnline } from "@/components/AppShell";
-import { todayISO } from "@/lib/analytics/dates";
-import { useAiEnabled } from "@/lib/hooks/useAi";
+import { authedFetch, useAuth } from "@/components/providers/AuthProvider";
+import { useChatMessages, useData } from "@/components/providers/DataProvider";
+import { Button } from "@/components/ui";
+import { todayISO, tsToISODate } from "@/lib/analytics/dates";
+import { BREAK_DAYS, currentConversation, trainingStatus } from "@/lib/analytics/status";
 import { syncNow } from "@/lib/db/client";
+import { WEEKDAY_LONG, fmtDate } from "@/lib/format";
+import { useAiEnabled } from "@/lib/hooks/useAi";
+import { useNow } from "@/lib/hooks/useNow";
+import { useToday } from "@/lib/hooks/useToday";
 import { RichText } from "./RichText";
 
-const SUGGESTIONS = [
-  "¿Voy bien esta semana?",
-  "¿Estoy progresando en mis ejercicios de pecho y espalda?",
-  "¿Qué ajusto en mi plan?",
-  "Dame ideas de comida barata con mucha proteína",
-  "¿Cuánta proteína debería comer?",
-];
+const SINCE_KEY = "ironlog:chat-since";
 
-/** What the screen around the chat tells the coach (sent with each message, never stored). */
-export interface ChatContext {
-  screen: "semana";
-  /** ISO weekday the user is looking at. */
-  focusDay?: number | null;
+function readSince(): number {
+  try {
+    return Number(localStorage.getItem(SINCE_KEY)) || 0;
+  } catch {
+    return 0;
+  }
 }
 
-export function Chat({
-  onProposal,
-  chatId = "main",
-  context,
-  draft,
-  suggestions = SUGGESTIONS,
-  embedded = false,
-}: {
-  onProposal: () => void;
-  chatId?: string;
-  context?: ChatContext;
-  /** Text to put in the input box; a new `n` replaces what's there. */
-  draft?: { text: string; n: number };
-  suggestions?: string[];
-  /** Inside another page: the list scrolls in its own box instead of moving the page. */
-  embedded?: boolean;
-}) {
+/** Questions that fit today's situation, not a fixed list. */
+function useSuggestions(focusDay: number | null): string[] {
+  const { activePlan: plan, workouts, bodyMetrics, profile } = useData();
+  const { today } = useToday();
+  if (focusDay) return ["¿Qué me conviene hacer ese día?", "Añade core en casa", "Añade cardio suave"];
+  const s = trainingStatus({ plan, workouts, bodyMetrics, today, startDate: profile?.startDate });
+  if (s.returnedAfterDays || (s.daysSince ?? 0) >= BREAK_DAYS) return ["¿Cómo retomo después de la pausa?", "Ajusta mi plan para volver", "¿Con cuánto peso empiezo?"];
+  return ["¿Voy bien esta semana?", "¿Qué ajusto en mi plan?", "Ideas baratas con mucha proteína"];
+}
+
+export function Chat({ focusDay, onClearDay }: { focusDay: number | null; onClearDay: () => void }) {
   const { user } = useAuth();
   const online = useOnline();
-  const messages = useChatMessages(chatId);
+  const now = useNow();
+  const all = useChatMessages("main");
+  // Chats that "Mi semana" had before there was a single one: only shown as history.
+  const older = useChatMessages("semana");
+  const [since, setSince] = useState(readSince);
+  const [showOlder, setShowOlder] = useState(false);
+  const messages = useMemo(() => currentConversation(all, now, since), [all, now, since]);
+  const previous = useMemo(() => [...older, ...all.slice(0, all.length - messages.length)].sort((a, b) => a.ts - b.ts), [older, all, messages.length]);
+  const suggestions = useSuggestions(focusDay);
   const [input, setInput] = useState("");
   const [pending, setPending] = useState<{ question: string; text: string; tools: string[]; error?: string; done?: boolean; lastId: string | null } | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
-  const listRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLTextAreaElement>(null);
-  const [draftN, setDraftN] = useState(draft?.n ?? 0);
-  if (draft && draft.n !== draftN) {
-    setDraftN(draft.n);
-    setInput(draft.text);
+
+  useEffect(() => {
+    if (messages.length || pending) endRef.current?.scrollIntoView({ block: "end" });
+  }, [messages.length, pending]);
+
+  function newConversation() {
+    const t = Date.now();
+    try {
+      localStorage.setItem(SINCE_KEY, String(t));
+    } catch {
+      /* storage unavailable: it still applies until the app closes */
+    }
+    setSince(t);
+    setPending(null);
+    setShowOlder(false);
   }
-
-  useEffect(() => {
-    if (draft?.n) inputRef.current?.focus();
-  }, [draft?.n]);
-
-  useEffect(() => {
-    if (embedded) {
-      const el = listRef.current;
-      if (el) el.scrollTop = el.scrollHeight;
-    } else endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [messages.length, pending?.text, embedded]);
 
   async function send(text: string) {
     const q = text.trim();
     if (!q || !user || (pending && !pending.done && !pending.error)) return;
     setInput("");
-    setPending({ question: q, text: "", tools: [], lastId: messages.at(-1)?.id ?? null });
+    setPending({ question: q, text: "", tools: [], lastId: all.at(-1)?.id ?? null });
     try {
-      const res = await authedFetch("/api/ai/chat", { method: "POST", body: JSON.stringify({ message: q, chatId, today: todayISO(), ...context }) });
+      const res = await authedFetch("/api/ai/chat", { method: "POST", body: JSON.stringify({ message: q, today: todayISO(), since, ...(focusDay && { screen: "semana", focusDay }) }) });
       if (!res.ok || !res.body) {
         const body = await res.json().catch(() => ({}));
         throw new Error((body as { error?: string }).error ?? "No se pudo contactar al coach.");
@@ -95,7 +95,6 @@ export function Chat({
           else if (ev.type === "tool") setPending((p) => p && { ...p, tools: [...p.tools, ev.label ?? ""] });
           else if (ev.type === "proposal") {
             void syncNow();
-            onProposal();
           }
           else if (ev.type === "error") setPending((p) => p && { ...p, error: ev.message });
         }
@@ -109,51 +108,71 @@ export function Chat({
   }
 
   // Hide the streaming bubble once the saved messages arrive.
-  const visiblePending = pending && !(pending.done && !pending.error && messages.at(-1)?.role === "model" && messages.at(-1)?.id !== pending.lastId) ? pending : null;
+  const visiblePending = pending && !(!pending.error && all.at(-1)?.role === "model" && all.at(-1)?.id !== pending.lastId) ? pending : null;
   const ai = useAiEnabled();
   const disabled = !ai.enabled || !online;
 
+  const busy = !!pending && !pending.done && !pending.error;
+
   return (
-    <div className={clsx("flex flex-col", !embedded && "min-h-[60dvh]")}>
-      <div ref={listRef} className={clsx("flex-1 space-y-3", embedded && "max-h-[28rem] overflow-y-auto overscroll-contain pr-1")} aria-live="polite">
+    <div className="flex min-h-[55dvh] flex-col">
+      <div className="mb-3 flex flex-wrap gap-2 empty:hidden">
+        {messages.length > 0 && !busy && (
+          <Button size="sm" variant="outline" onClick={newConversation}>
+            <Plus className="size-4" /> Nueva conversación
+          </Button>
+        )}
+        {previous.length > 0 && (
+          <Button size="sm" variant="ghost" aria-expanded={showOlder} onClick={() => setShowOlder(!showOlder)}>
+            {showOlder ? "Ocultar anteriores" : "Ver anteriores"}
+          </Button>
+        )}
+      </div>
+      <div className="flex-1 space-y-3" aria-live="polite">
+        {showOlder &&
+          previous.map((m, i) => {
+            const date = tsToISODate(m.ts);
+            return (
+              <Fragment key={m.id}>
+                {(i === 0 || tsToISODate(previous[i - 1].ts) !== date) && <p className="pt-2 text-center text-xs font-semibold text-muted">{fmtDate(date)}</p>}
+                <Bubble role={m.role} text={m.text} />
+              </Fragment>
+            );
+          })}
+        {showOlder && <p className="border-t border-line pt-3 text-center text-xs font-semibold text-muted">Ahora</p>}
         {messages.length === 0 && !visiblePending && (
-          <div className="glass rounded-[var(--radius-card)] p-5 text-center">
-            <span className="mx-auto flex size-12 items-center justify-center rounded-2xl bg-primary-soft text-primary">
-              <Sparkles className="size-6" />
-            </span>
-            <p className="mt-3 font-bold">Pregúntale a tu coach</p>
-            <p className="mt-1 text-sm text-muted">Consulta tus datos reales (asistencia, cargas, peso, proteína) antes de responder. No da consejo médico.</p>
+          <div className="px-2 py-8 text-center">
+            <p className="text-lg font-bold">{focusDay ? `¿Qué quieres para el ${WEEKDAY_LONG[focusDay - 1]}?` : "¿En qué te ayudo?"}</p>
+            <p className="mt-1 text-sm text-muted">Reviso tus datos de hoy antes de responder. Ningún cambio se aplica sin que lo apruebes.</p>
+            <div className="mt-5 flex flex-col items-center gap-2">
+              {suggestions.map((q) => (
+                <button key={q} type="button" disabled={disabled} onClick={() => send(q)} className="glass min-h-11 rounded-full px-4 py-2 text-sm font-semibold transition hover:bg-sunken disabled:opacity-50">
+                  {q}
+                </button>
+              ))}
+            </div>
           </div>
         )}
         {messages.map((m) => (
-          <Bubble key={m.id} role={m.role} text={m.text} tools={m.toolCalls} />
+          <Bubble key={m.id} role={m.role} text={m.text} />
         ))}
         {visiblePending && (
           <>
             <Bubble role="user" text={visiblePending.question} />
-            <div className="glass max-w-[92%] rounded-3xl rounded-bl-lg p-4 text-sm">
-              {visiblePending.tools.length > 0 && (
-                <div className="mb-2 flex flex-wrap gap-1.5">
-                  {visiblePending.tools.map((t, i) => (
-                    <span key={i} className="inline-flex items-center gap-1 rounded-full bg-violet-soft px-2.5 py-1 text-xs font-semibold text-violet">
-                      <Wrench className="size-3" /> {t}
-                    </span>
-                  ))}
-                </div>
-              )}
+            <div className="glass max-w-[92%] rounded-2xl p-4 text-sm">
               {visiblePending.text ? (
                 <RichText text={visiblePending.text} />
               ) : (
                 !visiblePending.error && (
                   <span className="inline-flex items-center gap-2 text-muted">
-                    <Loader2 className="size-4 animate-spin" /> Pensando…
+                    <Loader2 className="size-4 shrink-0 animate-spin" /> {visiblePending.tools.at(-1) ?? "Pensando"}…
                   </span>
                 )
               )}
               {visiblePending.error && (
-                <p className="mt-2 rounded-2xl bg-danger-soft px-3 py-2 text-danger" role="alert">
+                <p className="mt-2 rounded-xl bg-danger-soft px-3 py-2 text-danger" role="alert">
                   {visiblePending.error}{" "}
-                  <button type="button" className="font-semibold underline" onClick={() => setPending(null)}>
+                  <button type="button" className="min-h-9 font-semibold underline" onClick={() => setPending(null)}>
                     Cerrar
                   </button>
                 </p>
@@ -161,31 +180,26 @@ export function Chat({
             </div>
           </>
         )}
-        <div ref={endRef} />
+        <div ref={endRef} className="scroll-mb-40" />
       </div>
 
-      <div className={clsx("mt-4", !embedded && "sticky bottom-[calc(5.5rem+env(safe-area-inset-bottom))] lg:bottom-4")}>
-        {(messages.length === 0 || embedded) && !visiblePending && !input && (
-          <div className="mb-2 flex gap-2 overflow-x-auto pb-1">
-            {suggestions.map((s) => (
-              <button key={s} type="button" disabled={disabled} onClick={() => send(s)} className="glass min-h-10 shrink-0 rounded-full px-4 text-sm font-semibold disabled:opacity-50">
-                {s}
-              </button>
-            ))}
-          </div>
+      <div className="sticky bottom-[calc(4.25rem+env(safe-area-inset-bottom))] -mx-1 mt-4 bg-bg px-1 pb-2 pt-1 lg:bottom-0 lg:pb-4">
+        {focusDay && (
+          <button type="button" onClick={onClearDay} className="mb-2 inline-flex min-h-9 items-center gap-1.5 rounded-full bg-primary-soft px-3 text-sm font-semibold text-primary-strong">
+            Hablando del {WEEKDAY_LONG[focusDay - 1]} <X className="size-4" aria-label="Dejar de hablar de ese día" />
+          </button>
         )}
         <form
           onSubmit={(e) => {
             e.preventDefault();
             send(input);
           }}
-          className="glass flex items-end gap-2 rounded-[1.75rem] p-2"
+          className="glass flex items-end gap-2 rounded-3xl p-1.5"
         >
           <label htmlFor="coach-input" className="sr-only">
             Mensaje para el coach
           </label>
           <textarea
-            ref={inputRef}
             id="coach-input"
             rows={1}
             value={input}
@@ -204,10 +218,10 @@ export function Chat({
           <button
             type="submit"
             aria-label="Enviar"
-            disabled={disabled || !input.trim() || (!!pending && !pending.done && !pending.error)}
+            disabled={disabled || !input.trim() || busy}
             className="flex size-12 shrink-0 items-center justify-center rounded-full bg-primary text-on-primary transition disabled:opacity-40"
           >
-            {pending && !pending.done && !pending.error ? <Loader2 className="size-5 animate-spin" /> : <ArrowUp className="size-5" />}
+            {busy ? <Loader2 className="size-5 animate-spin" /> : <ArrowUp className="size-5" />}
           </button>
         </form>
       </div>
@@ -215,18 +229,12 @@ export function Chat({
   );
 }
 
-function Bubble({ role, text, tools }: { role: "user" | "model"; text: string; tools?: string[] }) {
+function Bubble({ role, text }: { role: "user" | "model"; text: string }) {
   const mine = role === "user";
   return (
     <div className={clsx("flex", mine && "justify-end")}>
-      <div
-        className={clsx(
-          "max-w-[92%] rounded-3xl p-4 text-sm",
-          mine ? "rounded-br-lg bg-primary text-on-primary" : "glass rounded-bl-lg",
-        )}
-      >
+      <div className={clsx("max-w-[92%] break-words rounded-2xl p-3.5 text-sm", mine ? "bg-primary text-on-primary" : "glass")}>
         {mine ? <p className="whitespace-pre-wrap">{text}</p> : <RichText text={text} />}
-        {!mine && tools && tools.length > 0 && <p className="mt-2 text-[0.7rem] text-muted">Datos consultados: {tools.length} herramienta(s)</p>}
       </div>
     </div>
   );

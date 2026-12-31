@@ -11,10 +11,10 @@ const baseURL = process.env.E2E_BASE_URL ?? `http://localhost:${PORT}`;
 
 export default defineConfig({
   testDir: "e2e",
-  timeout: 240_000,
+  timeout: 120_000,
   expect: { timeout: 30_000 },
   workers: 3,
-  use: { baseURL, locale: "es-CO", screenshot: "only-on-failure", ...devices["Pixel 7"] },
+  use: { baseURL, actionTimeout: 20_000, locale: "es-CO", screenshot: "only-on-failure", ...devices["Pixel 7"] },
   webServer: process.env.E2E_BASE_URL
     ? undefined
     : {

@@ -6,7 +6,7 @@ import { useRef, useState } from "react";
 import { useAuth } from "@/components/providers/AuthProvider";
 import { useData } from "@/components/providers/DataProvider";
 import { useToast } from "@/components/providers/ToastProvider";
-import { Button, Card, CardHeader, Field, Input, LinkButton, PageHeader, Segmented, Select, Sheet, Toggle, parseNum } from "@/components/ui";
+import { Button, Card, CardHeader, Field, Input, LinkButton, PageHeader, Segmented, Sheet, Toggle, parseNum } from "@/components/ui";
 import { backupToCsv, download, exportAll, importBackup, parseBackup, type Backup } from "@/lib/backup";
 import { patchProfile } from "@/lib/db/write";
 import { AI_TIER } from "@/lib/hooks/useAi";
@@ -43,8 +43,8 @@ export default function SettingsPage() {
   }
 
   return (
-    <div className="animate-rise mx-auto max-w-3xl space-y-4">
-      <PageHeader title="Ajustes" subtitle={user?.email ?? undefined} />
+    <div className="animate-rise mx-auto max-w-2xl space-y-3">
+      <PageHeader title="Ajustes" subtitle={<span className="normal-case">{user?.email}</span>} back={{ href: "/", label: "Hoy" }} />
 
       <Card>
         <CardHeader
@@ -58,7 +58,7 @@ export default function SettingsPage() {
         />
         <div className="grid grid-cols-2 gap-3">
           <Field label="Meta de pasos">{(id) => <Input id={id} inputMode="numeric" value={form.stepsTarget} onChange={(e) => setForm({ ...form, stepsTarget: e.target.value })} />}</Field>
-          <Field label="Descanso por defecto (s)">{(id) => <Input id={id} inputMode="numeric" value={form.rest} onChange={(e) => setForm({ ...form, rest: e.target.value })} />}</Field>
+          <Field label="Descanso (seg)">{(id) => <Input id={id} inputMode="numeric" value={form.rest} onChange={(e) => setForm({ ...form, rest: e.target.value })} />}</Field>
         </div>
         <Button
           className="mt-4"
@@ -70,18 +70,6 @@ export default function SettingsPage() {
         >
           Guardar
         </Button>
-      </Card>
-
-      <Card>
-        <CardHeader title="Plan activo" action={<LinkButton href="/rutinas" size="sm" variant="ghost">Biblioteca</LinkButton>} />
-        <Select aria-label="Plan activo" value={data.activePlan?.id ?? ""} onChange={(e) => patchProfile(data.uid, { activePlanId: e.target.value || null })}>
-          <option value="">Ninguno</option>
-          {data.plans.map((pl) => (
-            <option key={pl.id} value={pl.id}>
-              {pl.name}
-            </option>
-          ))}
-        </Select>
       </Card>
 
       <Card id="ia">
@@ -123,8 +111,8 @@ export default function SettingsPage() {
       </Card>
 
       <Card>
-        <CardHeader title="Tus datos" subtitle="Descárgalos, restaura un respaldo o borra tu cuenta" />
-        <div className="flex flex-wrap gap-2">
+        <CardHeader title="Tus datos" />
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
           <Button variant="soft" onClick={() => doExport("json")} disabled={busy}>
             <FileJson className="size-4" /> Exportar JSON
           </Button>

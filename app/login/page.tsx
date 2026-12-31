@@ -49,7 +49,7 @@ export default function LoginPage() {
   return (
     <main className="mx-auto flex min-h-dvh max-w-5xl flex-col justify-center gap-10 px-5 py-10 lg:flex-row lg:items-center">
       <section className="animate-rise flex-1">
-        <span className="mb-6 inline-flex size-14 items-center justify-center rounded-3xl bg-primary text-on-primary shadow-lg">
+        <span className="mb-6 inline-flex size-14 items-center justify-center rounded-3xl bg-primary text-on-primary ">
           <Dumbbell className="size-7 -rotate-30" />
         </span>
         <h1 className="text-4xl font-extrabold leading-[1.05] tracking-tight sm:text-5xl">
@@ -63,7 +63,7 @@ export default function LoginPage() {
         <div className="mt-8 hidden gap-3 sm:grid sm:grid-cols-2 lg:max-w-md">
           {[
             { icon: WifiOff, title: "Funciona sin señal", text: "Registra en el gimnasio y se sincroniza después." },
-            { icon: LineChart, title: "Progreso real", text: "e1RM, volumen por músculo, peso y cintura." },
+            { icon: LineChart, title: "Progreso real", text: "Fuerza, constancia, peso y cintura." },
             { icon: Sparkles, title: "Coach de IA", text: "Propone ajustes que tú apruebas." },
             { icon: ShieldCheck, title: "Tus datos son tuyos", text: "Exporta o borra todo cuando quieras." },
           ].map(({ icon: Icon, title, text }) => (

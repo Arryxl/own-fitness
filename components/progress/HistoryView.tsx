@@ -3,47 +3,27 @@
 import clsx from "clsx";
 import { ChevronDown, History, Pencil, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
-import { AttendanceHeatmap } from "@/components/charts/AttendanceHeatmap";
+import { useState } from "react";
 import { useData } from "@/components/providers/DataProvider";
-import { Badge, Button, Card, CardHeader, EmptyState, PageHeader, Sheet, Stat } from "@/components/ui";
-import { lastWeekStarts } from "@/lib/analytics/dates";
-import { summarizeAttendance, weeklyAttendance } from "@/lib/analytics/attendance";
+import { Badge, Button, Card, CardHeader, EmptyState, Sheet } from "@/components/ui";
 import { workingSets } from "@/lib/analytics/strength";
 import { formatWeight } from "@/lib/analytics/units";
 import { patchDoc, removeDoc } from "@/lib/db/write";
 import { REASON_LABEL, fmtDate, fmtDuration, fmtNum } from "@/lib/format";
-import { useToday } from "@/lib/hooks/useToday";
 import type { Workout } from "@/lib/types";
 
-export default function HistoryPage() {
+/** Every finished session, newest first. */
+export function HistoryView() {
   const data = useData();
   const router = useRouter();
-  const { today } = useToday();
   const [open, setOpen] = useState<string | null>(null);
   const [deleting, setDeleting] = useState<Workout | null>(null);
 
-  const weeks = useMemo(
-    () => weeklyAttendance({ plan: data.activePlan, workouts: data.workouts, weekStarts: lastWeekStarts(today, 12), today, startDate: data.profile?.startDate }),
-    [data.activePlan, data.workouts, today, data.profile?.startDate],
-  );
-  const summary = summarizeAttendance(weeks);
   const done = [...data.workouts].filter((w) => w.status === "completed").reverse();
   const active = data.workouts.some((w) => w.status === "in_progress");
 
   return (
-    <div className="animate-rise space-y-4">
-      <PageHeader title="Historial" subtitle="Asistencia semana a semana y sesiones registradas" />
-      <Card>
-        <CardHeader title="Asistencia (12 semanas)" />
-        <div className="mb-4 grid grid-cols-3 gap-3">
-          <Stat label="Cumplimiento" value={summary.compliancePct ?? "—"} unit="%" />
-          <Stat label="Racha" value={summary.streakWeeks} unit="sem" hint="Semanas completas seguidas" />
-          <Stat label="Semanas ≥ 3" value={summary.weeksWithAtLeast3} unit={`/ ${weeks.length}`} />
-        </div>
-        <AttendanceHeatmap weeks={weeks} today={today} />
-      </Card>
-
+    <div className="space-y-3">
       <Card>
         <CardHeader title="Sesiones" subtitle={`${done.length} registradas`} />
         {done.length === 0 ? (
@@ -91,7 +71,7 @@ export default function HistoryPage() {
                         );
                       })}
                       {w.notes && <p className="text-sm text-muted">📝 {w.notes}</p>}
-                      <div className="flex gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <Button
                           size="sm"
                           variant="outline"

@@ -50,13 +50,13 @@ export default function ExercisesPage() {
   }
 
   return (
-    <div className="animate-rise space-y-4">
+    <div className="animate-rise mx-auto max-w-3xl space-y-4">
       <PageHeader
         title="Ejercicios"
-        subtitle="Marca qué equipo existe en tu gimnasio y edita las alternativas"
+        back={{ href: "/semana", label: "Plan" }}
         action={
           <Button onClick={() => setEditing(blank())}>
-            <Plus className="size-5" /> <span className="hidden sm:inline">Nuevo</span>
+            <Plus className="size-5" /> Nuevo
           </Button>
         }
       />
@@ -64,7 +64,7 @@ export default function ExercisesPage() {
         <Search className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-muted" />
         <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar…" className="pl-10" aria-label="Buscar ejercicio" />
       </div>
-      <Toggle checked={onlyMissing} onChange={setOnlyMissing} label="Solo los marcados como no disponibles" />
+      <Toggle checked={onlyMissing} onChange={setOnlyMissing} label="Solo los que no tengo en mi gimnasio" />
 
       {groups.map(({ muscle, items }) => (
         <section key={muscle}>
@@ -76,13 +76,12 @@ export default function ExercisesPage() {
                   <ExerciseThumb exerciseId={e.id} />
                   <span className="min-w-0 flex-1">
                     <span className={`block font-semibold ${e.available ? "" : "text-muted line-through"}`}>{e.name}</span>
-                    <span className="block text-xs text-muted">
-                      {e.equipment.map((q) => EQUIPMENT_LABEL[q]).join(", ")} · {e.fallbackChain.length} alternativas · {e.displayUnit}
+                    <span className="block text-sm text-muted">
+                      {e.equipment.map((q) => EQUIPMENT_LABEL[q]).join(", ")}{e.available ? "" : " · no lo tienes"}
                     </span>
                   </span>
-                  {!e.spotterFree && <Badge tone="amber">Compañero</Badge>}
-                  {e.custom && <Badge tone="violet">Propio</Badge>}
-                  <ChevronRight className="size-4 text-muted" />
+                  {e.custom && <Badge tone="neutral">Propio</Badge>}
+                  <ChevronRight className="size-4 shrink-0 text-muted" />
                 </button>
               </li>
             ))}

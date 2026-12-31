@@ -39,8 +39,9 @@ test("rutinas para mujeres según el enfoque elegido", async ({ page }) => {
   await page.waitForTimeout(800);
   await shot("mujeres-02-recomendadas");
 
+  await page.getByText("Filtrar").click();
   await page.getByRole("radiogroup", { name: "Enfoque" }).getByRole("radio", { name: "Para mujeres" }).click();
-  await expect(page.getByText("8 rutinas")).toBeVisible();
+  await expect(page.getByText("8 rutinas", { exact: true })).toBeVisible();
   await shot("mujeres-03-filtro");
 
   await recommended.getByRole("button", { name: "Usar esta rutina" }).first().click();

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { AI_DEADLINE_MS } from "@/lib/ai/client";
-import { COACH_PROMPT_VERSION } from "@/lib/ai/prompts/coach.v3";
+import { COACH_PROMPT_VERSION } from "@/lib/ai/prompts/coach.v4";
 import { coachPromptFor } from "@/lib/ai/prompts/summary";
 import { WeeklyReportSchema } from "@/lib/ai/schemas";
 import { generateStructured } from "@/lib/ai/structured";
@@ -36,13 +36,16 @@ export async function POST(req: Request) {
     }
     if (end >= today) type = "adhoc"; // week still open: partial analysis
 
+    // One report per week: asking again (or closing the week) replaces the earlier one.
+    const existing = listDocs<AiReport>(user.uid, "aiReports").find((r) => r.periodStart === start);
     if (parsed.data.auto) {
-      const existing = listDocs<AiReport>(user.uid, "aiReports").find((r) => r.periodStart === start);
-      if (existing) return Response.json({ id: existing.id, existing: true });
+      if (existing?.type === "weekly") return Response.json({ id: existing.id, existing: true });
     }
 
     // Collect the evidence deterministically with the same tools the chat uses.
-    const tctx = { data };
+    // A past week is judged with the data up to its last day, not with what came after.
+    const past = data.asOf(end);
+    const tctx = { data: past };
     const [profile, attendance, weight, measures, lifts, volume, nutrition, plan, memories] = await Promise.all([
       runTool("get_profile", {}, tctx),
       runTool("get_attendance", { weeks: 4 }, tctx),
@@ -55,17 +58,17 @@ export async function POST(req: Request) {
       runTool("search_memory", { query: "lesiones, molestias, preferencias y objetivos del usuario", k: 4 }, tctx).catch(() => ({ results: [] })),
     ]);
 
-    const workouts = (await data.workouts()).filter((w) => w.status === "completed");
+    const workouts = (await past.workouts()).filter((w) => w.status === "completed");
     const p = await data.profile();
     const firstDate = [workouts[0]?.date, p?.startDate].filter(Boolean).sort()[0] as string | undefined;
     const spanDays = firstDate ? daysBetween(firstDate, end) + 1 : 0;
-    const insufficient = spanDays < 14 || workouts.length < 3;
+    const insufficient = spanDays < 14 || workouts.filter((w) => w.date > addDays(end, -28)).length < 3;
 
-    const evidence = { periodStart: start, periodEnd: end, today, daysOfHistory: spanDays, profile, attendance, weight, measures, lifts, volume, nutrition, plan, memories };
-    const system = await coachPromptFor(data);
+    const evidence = { periodStart: start, periodEnd: end, today: past.today, daysOfHistory: spanDays, profile, attendance, weight, measures, lifts, volume, nutrition, plan, memories };
+    const system = await coachPromptFor(past);
     const input = `Genera el informe semanal del periodo ${start} a ${end}${type === "adhoc" ? " (semana aún abierta: análisis parcial)" : ""}.
 Evalúa las señales de la regla 8.2 usando SOLO estos datos (resultado de las herramientas, en JSON). No inventes cifras; si un dato falta, márcalo "unknown" y pide que lo registre.
-${insufficient ? `Hay menos de 2 semanas de datos (${spanDays} días, ${workouts.length} sesiones): el veredicto DEBE ser insufficient_data; aun así da hasta 3 acciones útiles para empezar bien.` : ""}
+${insufficient ? `Hay muy pocos datos recientes (menos de 3 sesiones en las últimas 4 semanas, o menos de 2 semanas de historial): el veredicto DEBE ser insufficient_data; aun así da hasta 3 acciones útiles para empezar bien.` : ""}
 Responde en JSON con el esquema indicado. summary: 2-4 frases con números. actions: máximo 3, priorizadas.
 
 DATOS:
@@ -92,7 +95,7 @@ ${JSON.stringify(evidence)}`;
         weightTrend: (weight as { trend?: unknown }).trend ?? null,
         nutrition,
       },
-    });
+    }, existing?.id);
     if (out.memory && out.memory.length > 10) {
       putDoc(user.uid, "memories", { text: out.memory, kind: "insight", sourceRef: `aiReports/${id}`, createdAt: Date.now(), status: "pending" });
     }

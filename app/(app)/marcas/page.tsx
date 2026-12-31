@@ -3,7 +3,7 @@
 import { Plus, Trophy } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useData } from "@/components/providers/DataProvider";
-import { Badge, Button, Card, CardHeader, EmptyState, Field, Input, PageHeader, Select, Sheet, TextArea, Toggle, parseNum } from "@/components/ui";
+import { Badge, Button, Card, EmptyState, Field, Input, PageHeader, Select, Sheet, TextArea, Toggle, parseNum } from "@/components/ui";
 import { ExercisePicker } from "@/components/workout/ExercisePicker";
 import { exerciseHistory, exerciseTrend } from "@/lib/analytics/strength";
 import { formatWeight, fromKg, round, toKg } from "@/lib/analytics/units";
@@ -29,22 +29,19 @@ export default function MarksPage() {
       .sort((a, b) => Number(!!b.record) - Number(!!a.record) || a.ex.name.localeCompare(b.ex.name, "es"));
   }, [data.records, data.activePlan, data.exerciseMap, data.workouts]);
 
-
   return (
-    <div className="animate-rise space-y-4">
+    <div className="animate-rise mx-auto max-w-2xl space-y-3">
       <PageHeader
         title="Mis marcas"
-        subtitle="Cargas iniciales y mejores registros. Puedes dejar campos vacíos y completarlos después."
+        back={{ href: "/progreso?v=fuerza", label: "Progreso" }}
         action={
           <Button variant="soft" onClick={() => setPicking(true)}>
-            <Plus className="size-4" /> <span className="hidden sm:inline">Marca</span>
+            <Plus className="size-4" /> Nueva
           </Button>
         }
       />
 
-
       <Card>
-        <CardHeader title="Ejercicios" subtitle="Inicial = lo que reportaste · Mejor e1RM = estimado de tus sesiones (Epley, heurística)" />
         {rows.length === 0 ? (
           <EmptyState icon={<Trophy className="size-6" />} title="Sin marcas todavía" />
         ) : (
@@ -57,7 +54,7 @@ export default function MarksPage() {
                     <span className="block text-xs text-muted">
                       {record?.currentWeightKg
                         ? `Inicial: ${formatWeight(record.currentWeightKg, record.enteredUnit)}${record.reps ? ` × ${record.reps}` : ""}${record.perHand ? " por mano" : ""}`
-                        : "Inicial: pendiente (primera sesión = calibración)"}
+                        : last ? null : "Sin registros"}
                     </span>
                     {last && (
                       <span className="block text-xs text-muted">
@@ -65,11 +62,11 @@ export default function MarksPage() {
                       </span>
                     )}
                   </span>
-                  <span className="text-right">
+                  <span className="shrink-0 text-right">
                     {trend.bestE1rmKg ? (
                       <>
                         <span className="num block font-bold">{formatWeight(trend.bestE1rmKg, ex.displayUnit)}</span>
-                        <span className="block text-[0.7rem] text-muted">mejor e1RM</span>
+                        <span className="block text-[0.7rem] text-muted">máx. estimado</span>
                       </>
                     ) : record?.note?.includes("Pendiente") ? (
                       <Badge tone="amber">Por confirmar</Badge>
@@ -128,7 +125,7 @@ function RecordEditor({ exercise, record, onClose }: { exercise: Exercise; recor
       }
     >
       <div className="space-y-4">
-        <div className="grid grid-cols-[1fr_7rem] gap-3">
+        <div className="grid grid-cols-[minmax(0,1fr)_5.5rem] gap-3">
           <Field label="Peso">{(id) => <Input id={id} inputMode="decimal" value={value} onChange={(e) => setValue(e.target.value)} placeholder="Vacío si no lo sabes" />}</Field>
           <Field label="Unidad">
             {(id) => (

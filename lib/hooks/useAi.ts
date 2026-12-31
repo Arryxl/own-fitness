@@ -3,6 +3,7 @@
 import { useCallback } from "react";
 import { authedFetch, useAuth } from "@/components/providers/AuthProvider";
 import { useOptionalData } from "@/components/providers/DataProvider";
+import { syncNow } from "@/lib/db/client";
 import { todayISO } from "@/lib/analytics/dates";
 
 export class AiClientError extends Error {}
@@ -27,6 +28,7 @@ export function useAiPost() {
       const res = await authedFetch(path, { method: "POST", body: JSON.stringify({ ...body, today: todayISO() }) });
       const json = await res.json().catch(() => ({}));
       if (!res.ok) throw new AiClientError((json as { error?: string }).error ?? "Error de la IA");
+      void syncNow(); // the server may have saved a report or a note
       return json as T;
     },
     [user],

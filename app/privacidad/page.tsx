@@ -8,7 +8,7 @@ const UPDATED = "29 de diciembre de 2026";
 export default function PrivacyPage() {
   return (
     <main className="mx-auto max-w-3xl px-5 py-10">
-      <Link href="/" className="text-sm font-semibold text-primary">
+      <Link href="/" className="inline-flex min-h-11 items-center pr-4 text-sm font-semibold text-primary">
         ← Volver
       </Link>
       <article className="glass mt-4 space-y-5 rounded-[2rem] p-6 text-sm leading-relaxed sm:p-8">

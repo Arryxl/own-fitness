@@ -11,6 +11,8 @@ services:
     environment:
       APP_ORIGIN: https://${DOMAIN:?}
       DATA_DIR: /data
+      # Weigh-ins and meals are grouped by calendar day: use the users' day, not UTC.
+      TZ: America/Bogota
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?}
     volumes:
       - data:/data

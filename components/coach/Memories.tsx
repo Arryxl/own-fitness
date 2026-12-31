@@ -30,8 +30,8 @@ export function PendingMemories() {
   const [busy, setBusy] = useState<string | null>(null);
   if (data.pendingMemories.length === 0) return null;
   return (
-    <Card className="border-violet/30">
-      <CardHeader title="El coach sugiere recordar" subtitle="Se usará como contexto en próximas respuestas" />
+    <Card className="border-primary/30">
+      <CardHeader title="¿Lo recuerdo?" subtitle="El coach lo tendrá en cuenta en próximas respuestas" />
       <ul className="space-y-2">
         {data.pendingMemories.map((m) => (
           <li key={m.id} className="flex items-start gap-2 rounded-2xl bg-violet-soft p-3 text-sm">
@@ -42,7 +42,7 @@ export function PendingMemories() {
             </span>
             <IconButton
               label="Guardar"
-              className="size-10 text-primary"
+              className="size-11 text-primary"
               disabled={!!busy}
               onClick={async () => {
                 setBusy(m.id);
@@ -58,7 +58,7 @@ export function PendingMemories() {
             >
               {busy === m.id ? <Loader2 className="size-4 animate-spin" /> : <Check className="size-5" />}
             </IconButton>
-            <IconButton label="Descartar" className="size-10 text-muted" onClick={() => removeDoc(data.uid, "memories", m.id)}>
+            <IconButton label="Descartar" className="size-11 text-muted" onClick={() => removeDoc(data.uid, "memories", m.id)}>
               <X className="size-5" />
             </IconButton>
           </li>
@@ -78,7 +78,7 @@ export function Memories() {
   const [saving, setSaving] = useState(false);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       <PendingMemories />
       <Card>
         <CardHeader title="Añadir a la memoria" subtitle="Lesiones, preferencias u objetivos que el coach debe tener en cuenta" />
@@ -122,7 +122,7 @@ export function Memories() {
                   <Badge>{KIND_LABEL[m.kind]}</Badge>
                   <span className="mt-1 block">{m.text}</span>
                 </span>
-                <IconButton label="Borrar" className="size-10 text-muted" onClick={() => removeDoc(data.uid, "memories", m.id)}>
+                <IconButton label="Borrar" className="size-11 text-muted" onClick={() => removeDoc(data.uid, "memories", m.id)}>
                   <Trash2 className="size-4" />
                 </IconButton>
               </li>

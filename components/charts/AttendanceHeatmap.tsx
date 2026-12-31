@@ -1,68 +1,48 @@
 "use client";
 
 import clsx from "clsx";
-import { addDays } from "@/lib/analytics/dates";
+import { Fragment } from "react";
 import type { WeekAttendance } from "@/lib/analytics/attendance";
+import { addDays } from "@/lib/analytics/dates";
 import { WEEKDAY_SHORT, fmtShortDate } from "@/lib/format";
 
-/** Weeks as columns, weekdays as rows: attended / planned-but-missed / rest. */
+/** Weeks as columns, weekdays as rows. The columns share the width, so it always fits. */
 export function AttendanceHeatmap({ weeks, today }: { weeks: WeekAttendance[]; today: string }) {
   return (
     <div>
-      <div className="flex gap-1.5 overflow-x-auto pb-1" role="grid" aria-label="Calendario de asistencia">
-        <div className="flex shrink-0 flex-col gap-1.5 pt-6" aria-hidden>
-          {WEEKDAY_SHORT.map((d) => (
-            <span key={d} className="flex h-6 items-center text-[0.65rem] font-semibold text-muted">
-              {d}
-            </span>
-          ))}
-        </div>
-        {weeks.map((w) => (
-          <div key={w.weekStart} role="row" className="flex shrink-0 flex-col gap-1.5">
-            <span className="h-5 text-center text-[0.6rem] text-muted">{fmtShortDate(w.weekStart).replace(".", "")}</span>
-            {Array.from({ length: 7 }, (_, i) => {
+      <div className="grid max-w-md gap-1" style={{ gridTemplateColumns: `1.25rem repeat(${weeks.length}, minmax(0, 1fr))` }} role="img" aria-label={`Asistencia de las últimas ${weeks.length} semanas: ${weeks.map((w) => `${fmtShortDate(w.weekStart)}, ${w.attended} de ${w.planned}`).join("; ")}`}>
+        {WEEKDAY_SHORT.map((label, i) => (
+          <Fragment key={label}>
+            <span className="flex h-6 items-center text-[0.7rem] font-semibold text-muted">{label}</span>
+            {weeks.map((w) => {
               const date = addDays(w.weekStart, i);
               const attended = w.attendedDates.includes(date);
               const planned = w.plannedDates.includes(date);
-              const future = date > today;
-              const state = attended ? "Fui" : planned ? (future ? "Planeado" : "No fui") : "Descanso";
               return (
                 <span
                   key={date}
-                  role="gridcell"
-                  title={`${fmtShortDate(date)}: ${state}`}
-                  aria-label={`${fmtShortDate(date)}: ${state}`}
-                  className={clsx(
-                    "block size-6 rounded-md",
-                    attended && "bg-primary",
-                    !attended && planned && !future && "border-2 border-accent bg-accent-soft",
-                    !attended && planned && future && "border-2 border-dashed border-primary/40",
-                    !attended && !planned && "bg-sunken",
-                    date === today && "ring-2 ring-ink/40 ring-offset-1 ring-offset-transparent",
-                  )}
+                  title={`${fmtShortDate(date)}: ${attended ? "fui" : !planned ? "descanso" : date < today ? "no fui" : "pendiente"}`}
+                  className={clsx("block h-6 rounded-md", attended ? "bg-primary" : planned ? "border border-dashed border-muted/60" : "bg-sunken", date === today && "ring-2 ring-ink/40")}
                 />
               );
             })}
-            <span className={clsx("mt-0.5 text-center text-[0.65rem] font-bold", w.met ? "text-primary" : "text-muted")}>
-              {w.attended}/{w.planned}
-            </span>
-          </div>
+          </Fragment>
+        ))}
+        <span />
+        {weeks.map((w) => (
+          <span key={w.weekStart} className="num text-center text-[0.65rem] text-muted">
+            {Number(w.weekStart.slice(8))}/{Number(w.weekStart.slice(5, 7))}
+          </span>
         ))}
       </div>
-      <div className="mt-3 flex flex-wrap gap-3 text-xs text-muted">
-        <Legend className="bg-primary" label="Fui" />
-        <Legend className="border-2 border-accent bg-accent-soft" label="Planeado, no fui" />
-        <Legend className="border-2 border-dashed border-primary/40" label="Planeado" />
-        <Legend className="bg-sunken" label="Descanso" />
-      </div>
+      <p className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
+        <span className="inline-flex items-center gap-1.5">
+          <span className="size-3 rounded bg-primary" /> Fui
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="size-3 rounded border border-dashed border-muted/60" /> Planeado
+        </span>
+      </p>
     </div>
-  );
-}
-
-function Legend({ className, label }: { className: string; label: string }) {
-  return (
-    <span className="inline-flex items-center gap-1.5">
-      <span className={clsx("size-3.5 rounded", className)} /> {label}
-    </span>
   );
 }

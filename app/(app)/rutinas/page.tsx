@@ -1,12 +1,12 @@
 "use client";
 
 import clsx from "clsx";
-import { AlertTriangle, CalendarDays, Check, ChevronDown, Clock, ExternalLink, Info, Microscope, Sparkles, Star } from "lucide-react";
+import { AlertTriangle, CalendarDays, Check, ChevronDown, ExternalLink, Info, Microscope } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { useData } from "@/components/providers/DataProvider";
 import { useToast } from "@/components/providers/ToastProvider";
-import { Badge, Button, Card, EmptyState, Field, Input, PageHeader, Segmented, Sheet } from "@/components/ui";
+import { Badge, Button, Card, Disclosure, EmptyState, Field, Input, PageHeader, Sheet } from "@/components/ui";
 import { addDays, isoWeekday, todayISO } from "@/lib/analytics/dates";
 import { ageFromBirthDate } from "@/lib/analytics/energy";
 import { asPlanLike, validateTemplate } from "@/lib/analytics/validate";
@@ -28,7 +28,7 @@ const FOCUS_OPTIONS: { value: FocusFilter; label: string }[] = [
 
 function Chips<T extends string>({ value, onChange, options, label }: { value: T; onChange: (v: T) => void; options: { value: T; label: string }[]; label: string }) {
   return (
-    <div role="radiogroup" aria-label={label} className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1">
+    <div role="radiogroup" aria-label={label} className="flex flex-wrap gap-1.5">
       {options.map((o) => (
         <button
           key={o.value}
@@ -36,7 +36,7 @@ function Chips<T extends string>({ value, onChange, options, label }: { value: T
           role="radio"
           aria-checked={value === o.value}
           onClick={() => onChange(o.value)}
-          className={clsx("min-h-10 shrink-0 rounded-full px-4 text-sm font-semibold transition", value === o.value ? "bg-primary text-on-primary" : "bg-sunken text-muted hover:text-ink")}
+          className={clsx("min-h-10 rounded-full px-3.5 text-sm font-semibold transition", value === o.value ? "bg-primary text-on-primary" : "bg-sunken text-muted hover:text-ink")}
         >
           {o.label}
         </button>
@@ -52,6 +52,7 @@ export default function RoutinesPage() {
   const [days, setDays] = useState<string>("all");
   const [place, setPlace] = useState<PlaceFilter>("all");
   const [focus, setFocus] = useState<FocusFilter>("all");
+  const [shown, setShown] = useState(8);
   const [using, setUsing] = useState<ProgramTemplate | null>(null);
 
   const rec = useMemo(
@@ -73,7 +74,7 @@ export default function RoutinesPage() {
   );
   const recommended = rec.ids.map((id) => data.templates.find((t) => t.id === id)).filter((t): t is ProgramTemplate => !!t);
 
-  if (!data.catalog.ready) return <PageHeader title="Rutinas" subtitle="Cargando biblioteca…" />;
+  if (!data.catalog.ready) return <PageHeader title="Rutinas" subtitle="Cargando biblioteca…" back={{ href: "/semana", label: "Plan" }} />;
   if (data.templates.length === 0)
     return (
       <Card>
@@ -83,33 +84,35 @@ export default function RoutinesPage() {
 
   return (
     <div className="animate-rise space-y-4">
-      <PageHeader title="Rutinas" subtitle={`${data.templates.length} programas reconocidos o basados en guías, con su fuente. Tú decides.`} />
+      <PageHeader title="Rutinas" back={{ href: "/semana", label: "Plan" }} />
 
       {recommended.length > 0 && (
         <section>
-          <h2 className="mb-2 flex items-center gap-2 px-1 text-sm font-bold text-primary">
-            <Sparkles className="size-4" /> Recomendadas para ti
+          <h2 className="mb-2 px-1 font-bold">
+            Recomendadas para ti
           </h2>
-          <div className="grid gap-3 lg:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
             {recommended.map((t) => (
-              <TemplateCard key={t.id} t={t} advice={rec.advice.get(t.id)!} onUse={() => setUsing(t)} activeTemplateId={data.activePlan?.sourceTemplateId ?? null} highlight />
+              <TemplateCard key={t.id} t={t} advice={rec.advice.get(t.id)!} onUse={() => setUsing(t)} activeTemplateId={data.activePlan?.sourceTemplateId ?? null} />
             ))}
           </div>
         </section>
       )}
 
-      <div className="space-y-2">
+      <div>
+        <h2 className="mb-2 px-1 font-bold">Todas las rutinas</h2>
+        <Disclosure title="Filtrar" hint={`${list.length} rutinas`}>
+          <div className="space-y-3">
         <Chips label="Objetivo" value={goal} onChange={setGoal} options={[{ value: "all", label: "Todos" }, ...(Object.keys(GOAL_LABEL) as Goal[]).map((g) => ({ value: g, label: GOAL_LABEL[g] }))]} />
-        <div className="flex flex-col gap-2 sm:flex-row">
-          <Segmented label="Días por semana" value={days} onChange={setDays} className="sm:flex-1" options={[{ value: "all", label: "Días" }, ...["2", "3", "4", "5", "6"].map((d) => ({ value: d, label: d === "6" ? "6+" : d }))]} />
+        <Chips label="Días por semana" value={days} onChange={setDays} options={[{ value: "all", label: "Cualquier día" }, ...["2", "3", "4", "5", "6"].map((d) => ({ value: d, label: d === "6" ? "6 o más días" : `${d} días` }))]} />
           <Chips label="Lugar" value={place} onChange={setPlace} options={[{ value: "all", label: "Cualquier lugar" }, ...(Object.keys(PLACE_LABEL) as Place[]).map((x) => ({ value: x, label: PLACE_LABEL[x].split(" (")[0] }))]} />
-        </div>
         <Chips label="Enfoque" value={focus} onChange={setFocus} options={FOCUS_OPTIONS} />
-        <p className="px-1 text-xs text-muted">{list.length} rutinas</p>
+          </div>
+        </Disclosure>
       </div>
 
-      <div className="grid gap-3 lg:grid-cols-2">
-        {list.map((t) => (
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+        {list.slice(0, shown).map((t) => (
           <TemplateCard key={t.id} t={t} advice={rec.advice.get(t.id)!} onUse={() => setUsing(t)} activeTemplateId={data.activePlan?.sourceTemplateId ?? null} />
         ))}
         {list.length === 0 && (
@@ -119,12 +122,18 @@ export default function RoutinesPage() {
         )}
       </div>
 
+      {list.length > shown && (
+        <Button variant="outline" className="w-full" onClick={() => setShown(list.length)}>
+          Ver las {list.length} rutinas
+        </Button>
+      )}
+
       {using && <UseTemplateSheet t={using} advice={rec.advice.get(using.id)!} onClose={() => setUsing(null)} />}
     </div>
   );
 }
 
-function TemplateCard({ t, advice, onUse, activeTemplateId, highlight }: { t: ProgramTemplate; advice: TemplateAdvice; onUse: () => void; activeTemplateId: string | null; highlight?: boolean }) {
+function TemplateCard({ t, advice, onUse, activeTemplateId }: { t: ProgramTemplate; advice: TemplateAdvice; onUse: () => void; activeTemplateId: string | null }) {
   const data = useData();
   const [open, setOpen] = useState(false);
   const active = activeTemplateId === t.id;
@@ -133,57 +142,45 @@ function TemplateCard({ t, advice, onUse, activeTemplateId, highlight }: { t: Pr
   const volume = useMemo(() => (open ? planVolume(asPlanLike(t), data.exerciseMap) : {}), [open, t, data.exerciseMap]);
   const review = useMemo(() => (open ? validateTemplate(t, data.exerciseMap, MUSCLE_LABEL) : []), [open, t, data.exerciseMap]);
   const warnings = advice ? [...(advice.avoidReason ? [advice.avoidReason] : []), ...advice.warnings] : [];
+  const facts = [
+    `${t.daysPerWeek} días`,
+    `${t.sessionMinutesRange[0]}-${t.sessionMinutesRange[1]} min`,
+    t.level,
+    GOAL_LABEL[t.goal].toLowerCase(),
+    ...(t.place !== "gym" ? [PLACE_LABEL[t.place].split(" (")[0].toLowerCase()] : []),
+    ...(t.requiresWeekend ? ["incluye sábado"] : []),
+  ];
 
   return (
-    <Card className={clsx(highlight && "ring-2 ring-primary")}>
-      <div className="flex flex-wrap gap-1.5">
-        <Badge tone="primary">{GOAL_LABEL[t.goal]}</Badge>
-        <Badge>{t.daysPerWeek} días</Badge>
-        <Badge>{t.level}</Badge>
-        {t.category && <Badge>{CATEGORY_LABEL[t.category]}</Badge>}
-        {t.place !== "gym" && <Badge tone="violet">{PLACE_LABEL[t.place].split(" (")[0]}</Badge>}
-        {t.emphasis && t.emphasis !== "equilibrado" && <Badge tone="violet">{EMPHASIS_LABEL[t.emphasis]}</Badge>}
-        {advice?.recommended && (
-          <Badge tone="violet">
-            <Star className="size-3" /> Para ti
-          </Badge>
-        )}
-        {t.requiresWeekend && <Badge tone="amber">Incluye sábado</Badge>}
-        {active && <Badge tone="primary">Tu plan actual</Badge>}
+    <Card className="flex flex-col">
+      <div className="flex items-start justify-between gap-2">
+        <h3 className="text-lg font-extrabold leading-tight">{t.name}</h3>
+        {active && <Badge tone="primary">Tu plan</Badge>}
       </div>
-      <h3 className="mt-2 text-lg font-extrabold leading-tight">
-        <span className="text-muted">{t.id} · </span>
-        {t.name}
-      </h3>
-      <p className="text-sm text-muted">{t.knownAs}</p>
+      <p className="mt-1 text-sm text-muted first-letter:uppercase">{facts.join(" · ")}</p>
       <p className="mt-2 text-sm">{t.bestFor}</p>
-      <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
-        <span className="inline-flex items-center gap-1">
-          <Clock className="size-3.5" /> {t.sessionMinutesRange[0]}-{t.sessionMinutesRange[1]} min
-        </span>
-        {t.cardioMinutesPerWeek ? <span>{t.cardioMinutesPerWeek} min de cardio/semana</span> : null}
-        {t.durationWeeks ? <span>{t.durationWeeks} semanas</span> : null}
-        {verification && <Badge tone={verification.tone}>{verification.text}</Badge>}
-      </p>
-      {advice?.note && <p className="mt-2 text-xs text-violet">{advice.note}</p>}
+      {advice?.note && <p className="mt-2 text-sm text-primary">{advice.note}</p>}
       {warnings.length > 0 && (
         <ul className="mt-2 space-y-1">
-          {warnings.map((w) => (
-            <li key={w} className="flex items-start gap-1.5 text-xs text-amber">
+          {(open ? warnings : warnings.slice(0, 1)).map((w) => (
+            <li key={w} className="flex items-start gap-1.5 text-sm text-amber">
               <AlertTriangle className="mt-0.5 size-3.5 shrink-0" /> {w}
             </li>
           ))}
         </ul>
       )}
 
-      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="mt-3 flex min-h-10 items-center gap-1 text-sm font-semibold text-primary">
+      <button type="button" onClick={() => setOpen(!open)} aria-expanded={open} className="mt-2 flex min-h-11 items-center gap-1 self-start text-sm font-semibold text-primary">
         {open ? "Ocultar detalle" : "Ver detalle"} <ChevronDown className={clsx("size-4 transition", open && "rotate-180")} />
       </button>
       {open && (
         <div className="mt-2 space-y-3 text-sm">
           {t.source && (
             <p className="text-xs text-muted">
-              Fuente: {t.source.name}
+              {t.id} · {t.knownAs}. {t.category && `${CATEGORY_LABEL[t.category]}. `}
+              {t.cardioMinutesPerWeek ? `${t.cardioMinutesPerWeek} min de cardio por semana. ` : ""}
+              {t.durationWeeks ? `Dura ${t.durationWeeks} semanas. ` : ""}
+              {verification && `${verification.text}. `}Fuente: {t.source.name}
               {t.source.url && (
                 <a href={t.source.url} target="_blank" rel="noreferrer noopener" className="ml-1 inline-flex items-center gap-0.5 font-semibold text-primary">
                   ver <ExternalLink className="size-3" />
@@ -268,7 +265,7 @@ function TemplateCard({ t, advice, onUse, activeTemplateId, highlight }: { t: Pr
           ))}
         </div>
       )}
-      <Button className="mt-4 w-full" variant={active ? "soft" : "primary"} onClick={onUse}>
+      <Button className="mt-auto w-full" variant={active ? "outline" : "soft"} onClick={onUse}>
         <Check className="size-4" /> {active ? "Volver a copiar esta rutina" : "Usar esta rutina"}
       </Button>
     </Card>
@@ -295,7 +292,7 @@ function UseTemplateSheet({ t, advice, onClose }: { t: ProgramTemplate; advice: 
     const plan = planFromTemplate(t, { id, variant, startDate, now: Date.now() });
     putDoc(data.uid, "plans", id, plan);
     patchProfile(data.uid, { activePlanId: id });
-    toast(`Plan «${t.name}» activado. Ajústalo día a día en Mi semana.`, "success");
+    toast(`Plan «${t.name}» activado. Ajústalo día por día en Plan.`, "success");
     router.push("/");
   }
 
@@ -304,7 +301,7 @@ function UseTemplateSheet({ t, advice, onClose }: { t: ProgramTemplate; advice: 
     <Sheet
       open
       onClose={onClose}
-      title={`Usar ${t.id} · ${t.name}`}
+      title={t.name}
       footer={
         <Button className="w-full" size="lg" onClick={use} disabled={!weekendOk}>
           Crear mi plan
@@ -313,7 +310,7 @@ function UseTemplateSheet({ t, advice, onClose }: { t: ProgramTemplate; advice: 
     >
       <div className="space-y-4 text-sm">
         <p className="text-muted">Se crea una copia editable en tus planes: puedes cambiar ejercicios, series, orden y alternativas sin afectar la plantilla.</p>
-        {data.activePlan && <p className="rounded-2xl bg-sunken px-3 py-2">Tu plan actual («{data.activePlan.name}») queda guardado en Planes.</p>}
+        {data.activePlan && <p className="rounded-2xl bg-sunken px-3 py-2">Tu plan actual («{data.activePlan.name}») queda guardado.</p>}
         {warnings.length > 0 && (
           <ul className="space-y-1 rounded-2xl bg-amber-soft p-3 text-amber">
             {warnings.map((w) => (

@@ -1,5 +1,5 @@
 import "server-only";
-import { addDays, todayISO } from "@/lib/analytics/dates";
+import { addDays, parseISODate, todayISO } from "@/lib/analytics/dates";
 import { mergeExercises, mergeFoods } from "@/lib/catalog";
 import { PROFILE_COL, PROFILE_ID } from "@/lib/db/ops";
 import { seed } from "@/lib/seed";
@@ -13,6 +13,11 @@ import { getDoc, listDocs } from "./store";
  * session, never from the request body.
  */
 export class UserData {
+  /** The same user's data as it was at the end of `day` (reports about a past week). */
+  asOf(day: string): UserData {
+    return day < this.today ? new UserData(this.uid, day) : this;
+  }
+
   private cache = new Map<string, Promise<unknown>>();
   constructor(
     public readonly uid: string,
@@ -28,9 +33,9 @@ export class UserData {
     return this.memo(name, async () => listDocs<T>(this.uid, name, idField));
   }
 
-  /** Documents from `since` on, oldest first. */
-  private async recent<T, K extends keyof T>(name: string, key: K, since: T[K]): Promise<T[]> {
-    return (await this.col<T>(name)).filter((d) => d[key] >= since).sort((a, b) => (a[key] < b[key] ? -1 : a[key] > b[key] ? 1 : 0));
+  /** Documents between `since` and `until`, oldest first. */
+  private async recent<T, K extends keyof T>(name: string, key: K, since: T[K], until: T[K]): Promise<T[]> {
+    return (await this.col<T>(name)).filter((d) => d[key] >= since && d[key] <= until).sort((a, b) => (a[key] < b[key] ? -1 : a[key] > b[key] ? 1 : 0));
   }
 
   profile(): Promise<Profile | null> {
@@ -65,19 +70,19 @@ export class UserData {
   }
   workouts() {
     const since = addDays(this.today, -200);
-    return this.recent<Workout, "date">("workouts", "date", since);
+    return this.recent<Workout, "date">("workouts", "date", since, this.today);
   }
   bodyMetrics() {
     const since = Date.now() - 400 * 86400000;
-    return this.recent<BodyMetric, "ts">("bodyMetrics", "ts", since);
+    return this.recent<BodyMetric, "ts">("bodyMetrics", "ts", since, parseISODate(addDays(this.today, 1)).getTime() - 1);
   }
   meals() {
     const since = addDays(this.today, -60);
-    return this.recent<Meal, "date">("meals", "date", since);
+    return this.recent<Meal, "date">("meals", "date", since, this.today);
   }
   activity() {
     const since = addDays(this.today, -60);
-    return this.recent<Activity, "date">("activity", "date", since);
+    return this.recent<Activity, "date">("activity", "date", since, this.today);
   }
   foods(): Promise<Food[]> {
     return this.memo("foodsMerged", async () => {

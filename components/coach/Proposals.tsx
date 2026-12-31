@@ -31,8 +31,8 @@ export function Proposals({ id = "propuestas" }: { id?: string }) {
   const name = (exId?: string | null) => (exId ? (data.exerciseMap.get(exId)?.name ?? exId) : "");
 
   return (
-    <Card id={id} className="border-violet/30">
-      <CardHeader title="Propuestas del coach" subtitle="No se aplican hasta que las apruebes" />
+    <Card id={id} className="border-primary/30">
+      <CardHeader title="Propuestas del coach" subtitle="No cambia nada hasta que lo apruebes" />
       <ul className="space-y-3">
         {data.proposals.map((p) => {
           const plan = data.plans.find((x) => x.id === p.planId);

@@ -10,7 +10,7 @@ export default function manifest(): MetadataRoute.Manifest {
     scope: "/",
     display: "standalone",
     orientation: "portrait",
-    background_color: "#eef5f1",
+    background_color: "#f6f8f7",
     theme_color: "#1f7d68",
     categories: ["health", "fitness", "lifestyle"],
     icons: [
@@ -20,7 +20,7 @@ export default function manifest(): MetadataRoute.Manifest {
     ],
     shortcuts: [
       { name: "Entrenar", url: "/entrenar", icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }] },
-      { name: "Registrar peso", url: "/medidas", icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }] },
+      { name: "Registrar peso", url: "/progreso?v=cuerpo", icons: [{ src: "/icons/icon-192.png", sizes: "192x192" }] },
     ],
   };
 }
